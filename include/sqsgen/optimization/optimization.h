@@ -153,6 +153,19 @@ namespace sqsgen::optimization {
     statistics stats;
   };
 
+  // BEVE-serializable form of optimization_output: the result_snapshot with each sqs_result
+  // replaced by its DTO (see result.h). Used to ship a rank's results to the MPI head.
+  template <class T, sublattice_mode Mode> struct optimization_output_dto {
+    std::vector<std::pair<T, std::vector<sqs_result_dto<T, Mode>>>> results;
+    statistics stats;
+  };
+
+  template <class T, sublattice_mode Mode>
+  optimization_output_dto<T, Mode> to_dto(const optimization_output<T, Mode>& output);
+
+  template <class T, sublattice_mode Mode>
+  optimization_output<T, Mode> from_dto(const optimization_output_dto<T, Mode>& dto);
+
   /**
    * @brief Run the optimization.
    *
@@ -173,6 +186,7 @@ namespace sqsgen::optimization {
 
 }  // namespace sqsgen::optimization
 
+#include "sqsgen/impl/optimization/optimization_dto_impl.hpp"
 #include "sqsgen/impl/optimization/optimization_impl.hpp"
 
 #endif  // SQSGEN_OPTIMIZATION_OPTIMIZER_H
