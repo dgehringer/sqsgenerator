@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <vector>
 
 #include "sqsgen/types.h"
 
@@ -68,8 +69,43 @@ namespace sqsgen::optimization {
 
   struct sqs_result_hash;
 
+  // ---------------------------------------------------------------- serialization
+  // glaze cannot serialize the SRO maps (keyed by pair_key / triplet_key, which are
+  // structs): the DTO flattens each map into a list of entries. sublattice_mode_nesting
+  // composes on its own, so the DTO mirrors sqs_result with only the map type replaced.
+
+  template <class T> struct pair_sro_entry {
+    shell_t shell;
+    std::array<specie_t, 2> species;
+    T value;
+  };
+
+  template <class T> struct triplet_sro_entry {
+    std::array<shell_t, 3> shells;
+    std::array<specie_t, 3> species;
+    T value;
+  };
+
+  template <class T, sublattice_mode Mode, class Entry> struct order_result_dto {
+    sublattice_mode_nesting<T, Mode> objective{};
+    sublattice_mode_nesting<std::vector<Entry>, Mode> sro{};
+  };
+
+  template <class T, sublattice_mode Mode> struct sqs_result_dto {
+    sublattice_mode_nesting<configuration_t, Mode> configuration{};
+    std::optional<order_result_dto<T, Mode, pair_sro_entry<T>>> pairs{};
+    std::optional<order_result_dto<T, Mode, triplet_sro_entry<T>>> triplets{};
+  };
+
+  template <class T, sublattice_mode Mode>
+  sqs_result_dto<T, Mode> to_dto(const sqs_result<T, Mode>& result);
+
+  template <class T, sublattice_mode Mode>
+  sqs_result<T, Mode> from_dto(const sqs_result_dto<T, Mode>& dto);
+
 };  // namespace sqsgen::optimization
 
+#include "sqsgen/impl/optimization/result_dto_impl.hpp"
 #include "sqsgen/impl/optimization/result_impl.hpp"
 
 #endif
