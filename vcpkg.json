@@ -9,16 +9,10 @@
   ],
   "features": {
     "cli": {
-      "description": "Native command line tools for SQS generator",
+      "description": "Native command line interface (argparse)",
       "dependencies": [
-        "argparse",
-        "abseil",
-        "bshoshany-thread-pool",
-        "nlohmann-json"
+        "argparse"
       ]
-    },
-    "mpi": {
-      "description": "Distributed (MPI) support for SQS generator"
     }
   }
 }
