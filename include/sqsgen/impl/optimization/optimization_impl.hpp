@@ -18,11 +18,14 @@
 #include <stop_token>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "sqsgen/optimization/optimization.h"
 
 #ifdef SQSGEN_MPI
+#  include "sqsgen/optimization/mpi/gather.h"
 #  include "sqsgen/optimization/mpi/mpi_source.h"
 #endif
 
@@ -352,7 +355,7 @@ namespace sqsgen::optimization {
 
     statistics stats = merge_statistics(scratch);
 #ifdef SQSGEN_MPI
-    if (context.role != role::single) mpi::gather_results(results, stats, MPI_COMM_WORLD);
+    if (context.role != mpi_role::single) mpi::gather_results(results, stats, MPI_COMM_WORLD);
 #endif
 
     return optimization_output<T, Mode>{
