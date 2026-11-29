@@ -19,7 +19,7 @@ add_compile_definitions(
         SQSGEN_MAJOR_VERSION=${VERSION_MAJOR}
 )
 
-option(BUILD_CLI "Build the native debug/run CLI (needs the 'cli' vcpkg feature)" OFF)
+option(BUILD_CLI "Build the native debug/run CLI" OFF)
 option(BUILD_MPI "Build the CLI with distributed (MPI) support (C API only)" OFF)
 
 # MPI is not available for Emscripten/WASM: never build the two together.
@@ -35,15 +35,12 @@ endif ()
 
 find_package(glaze CONFIG REQUIRED)
 find_package(Eigen3 CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG REQUIRED)
 find_package(unordered_dense CONFIG REQUIRED)
 find_package(boost_multiprecision REQUIRED CONFIG)
-find_path(BS_THREAD_POOL_INCLUDE_DIRS "BS_thread_pool.hpp")
-include_directories("${CMAKE_SOURCE_DIR}/include" ${BS_THREAD_POOL_INCLUDE_DIRS})
+include_directories("${CMAKE_SOURCE_DIR}/include")
 
 if (BUILD_WASM)
   message("Building WASM module")
-  find_package(absl CONFIG REQUIRED)
   add_executable(wasm
     wasm/parser.cpp
     src/configuration.cpp
@@ -58,25 +55,18 @@ if (BUILD_WASM)
           SUFFIX ".mjs"
   )
   target_link_libraries(wasm PRIVATE
-          absl::hash
-          absl::log
-          absl::str_format
           Eigen3::Eigen
           Boost::multiprecision
           embind
           glaze::glaze
-              unordered_dense::unordered_dense
+          unordered_dense::unordered_dense
   )
 else ()
   message("Building native modules")
-  find_package(absl CONFIG REQUIRED)
   add_executable(parse
     cli/parse.cpp
   )
   target_link_libraries(parse PRIVATE
-          absl::hash
-          absl::log
-          absl::str_format
           Eigen3::Eigen
           Boost::multiprecision
           glaze::glaze
@@ -92,9 +82,6 @@ if (BUILD_CLI)
     src/main.cpp
   )
   target_link_libraries(sqsgen PRIVATE
-          absl::hash
-          absl::log
-          absl::str_format
           argparse::argparse
           Eigen3::Eigen
           Boost::multiprecision
@@ -109,7 +96,8 @@ if (BUILD_CLI)
     set(MPI_CXX_SKIP_MPICXX ON)
     find_package(MPI REQUIRED)
     target_link_libraries(sqsgen PRIVATE MPI::MPI_CXX)
-    target_compile_definitions(sqsgen PRIVATE SQSGEN_WITH_MPI)
+    # SQSGEN_MPI enables the distributed branches in optimize() (sqsgen/optimization).
+    target_compile_definitions(sqsgen PRIVATE SQSGEN_MPI)
   endif ()
 endif ()
 
