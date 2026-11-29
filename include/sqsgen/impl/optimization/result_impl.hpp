@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <numeric>
+#include <vector>
 
 #include "sqsgen/core/helpers/misc.h"
 #include "sqsgen/optimization/result.h"
