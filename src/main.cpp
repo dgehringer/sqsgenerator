@@ -5,10 +5,6 @@
 // This file is part of sqsgenerator, distributed under the MIT License.
 // See the LICENSE file in the project root for full license information.
 //
-// Minimalistic debug/run CLI. This is the only target that may be built with
-// MPI (see CMakeLists.txt); the single-process path contains no MPI code and
-// MPI differs only in how the run is dispatched.
-//
 
 #include <argparse/argparse.hpp>
 #include <csignal>
@@ -42,9 +38,9 @@
 namespace {
 
   namespace fs = std::filesystem;
-  namespace cfg = sqsgen::configuration;
+  namespace configuration = sqsgen::configuration;
   namespace io = sqsgen::io;
-  namespace opt = sqsgen::optimization;
+  namespace optimization = sqsgen::optimization;
   namespace log = sqsgen::log;
   using io::wire_format;
 
@@ -90,9 +86,7 @@ namespace {
     return std::nullopt;
   }
 
-  // The rank that owns the terminal: rank 0 under MPI (the head), always true when serial.
-  // Only this rank reads/writes files and prints to the console.
-  bool is_primary() {
+  bool is_head() {
 #ifdef SQSGEN_MPI
     int rank = 0;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
@@ -104,18 +98,19 @@ namespace {
 
   // Same optimize() call drives both modes; only the run context differs. make_mpi_run_context
   // is collective (it reduces the thread counts), so every rank must reach it.
-  opt::run_context make_run_context(const cfg::thread_config_t& threads, std::stop_token stop,
-                                    opt::progress_callback on_progress) {
+  optimization::run_context make_run_context(const configuration::thread_config_t& threads,
+                                             std::stop_token stop,
+                                             optimization::progress_callback on_progress) {
 #ifdef SQSGEN_MPI
-    return opt::mpi::make_mpi_run_context(threads, std::move(stop), std::move(on_progress),
-                                          MPI_COMM_WORLD);
+    return optimization::mpi::make_mpi_run_context(threads, std::move(stop), std::move(on_progress),
+                                                   MPI_COMM_WORLD);
 #else
     return opt::make_local_run_context(threads, std::move(stop), std::move(on_progress));
 #endif
   }
 
-  // Read and validate an input file into a concrete configuration variant.
-  std::expected<cfg::configuration_variant_t, std::string> load_config(const fs::path& input) {
+  std::expected<configuration::configuration_variant_t, std::string> load_config(
+      const fs::path& input) {
     const auto fmt = format_from_suffix(input);
     if (!fmt)
       return std::unexpected("unknown input format for '" + input.string()
@@ -123,10 +118,10 @@ namespace {
     const auto data = read_file(input);
     if (!data) return std::unexpected(data.error());
 
-    auto parsed = cfg::read_input(data.value(), fmt.value());
+    auto parsed = configuration::read_input(data.value(), fmt.value());
     if (!parsed) return std::unexpected("parse error: " + parsed.error().msg);
 
-    auto validated = cfg::parse_configuration(parsed.value());
+    auto validated = configuration::parse_configuration(parsed.value());
     if (!validated) {
       const auto& err = validated.error();
       std::string msg = "validation error";
@@ -137,11 +132,9 @@ namespace {
     return validated.value();
   }
 
-  // ---------------------------------------------------------------- preprocess
-
   int cmd_preprocess(const fs::path& input, std::optional<fs::path> output) {
     // Validation/serialization is not collective; only the primary rank does it.
-    if (!is_primary()) return EXIT_SUCCESS;
+    if (!is_head()) return EXIT_SUCCESS;
 
     auto config = load_config(input);
     if (!config) {
@@ -149,7 +142,7 @@ namespace {
       return EXIT_FAILURE;
     }
 
-    // Default: foo.json -> foo.proc.json (insert ".proc" before the suffix).
+    // Default: input.json -> input.proc.json (insert ".proc" before the suffix).
     fs::path out_path;
     if (output) {
       out_path = *output;
@@ -184,9 +177,7 @@ namespace {
         config.value());
   }
 
-  // ----------------------------------------------------------------------- run
-
-  void render_progress(const opt::progress& p) {
+  void render_progress(const optimization::progress& p) {
     constexpr int width = 30;
     double frac = p.total ? static_cast<double>(p.done) / static_cast<double>(p.total) : 0.0;
     if (frac > 1.0) frac = 1.0;
@@ -209,7 +200,7 @@ namespace {
 
     auto config = load_config(input);
     if (!config) {
-      if (is_primary()) std::cerr << config.error() << '\n';
+      if (is_head()) std::cerr << config.error() << '\n';
       return EXIT_FAILURE;
     }
 
@@ -218,8 +209,8 @@ namespace {
 
     // Fires on the scheduler's main thread, once per progress interval: it is the
     // place both to draw the bar and to honour a pending Ctrl-C. Under MPI only the
-    // head gets this callback (the factory drops it for workers).
-    opt::progress_callback on_progress = [&](const opt::progress& p) {
+    // head gets this callback.
+    optimization::progress_callback on_progress = [&](const opt::progress& p) {
       if (g_interrupted) stop.request_stop();
       if (!quiet) render_progress(p);
     };
@@ -227,12 +218,12 @@ namespace {
     return std::visit(
         [&](const auto& conf) -> int {
           const auto context = make_run_context(conf.thread_config, stop.get_token(), on_progress);
-          if (is_primary()) log::info("starting optimization on {} thread(s)", context.num_threads);
+          if (is_head()) log::info("starting optimization on {} thread(s)", context.num_threads);
 
-          // optimize() is collective under MPI: every rank calls it; only the head
+          // optimize() is collective with MPI: every rank calls it; only the head
           // comes back with results.
-          auto out = opt::optimize(conf, context);
-          if (!is_primary()) return EXIT_SUCCESS;
+          auto out = optimization::optimize(conf, context);
+          if (!is_head()) return EXIT_SUCCESS;
           if (!quiet) std::cerr << '\n';
 
           std::size_t num_results = 0;
@@ -305,7 +296,7 @@ int main(int argc, char** argv) {
       status = EXIT_FAILURE;
     }
   } catch (const std::exception& e) {
-    if (is_primary()) std::cerr << e.what() << '\n';
+    if (is_head()) std::cerr << e.what() << '\n';
     status = EXIT_FAILURE;
   }
 
