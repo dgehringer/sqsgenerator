@@ -9,16 +9,22 @@
 #include <nanobind/eigen/dense.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
+#include <nanobind/stl/function.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
+#include <nanobind/stl/variant.h>
 #include <nanobind/stl/vector.h>
 
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,7 +35,14 @@
 #include "sqsgen/core/atom.h"
 #include "sqsgen/core/structure.h"
 #include "sqsgen/io/glaze.h"
+#include "sqsgen/log.h"
+#include "sqsgen/optimization/kernel_data.h"
+#include "sqsgen/optimization/result_set.h"
+#include "sqsgen/optimization/runner.h"
 #include "sqsgen/types.h"
+
+#define stringify_helper(x) #x
+#define stringify(x) stringify_helper(x)
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -55,11 +68,14 @@ namespace {
   namespace core = sqsgen::core;
   namespace io = sqsgen::io;
   namespace cfg_ns = sqsgen::configuration;
+  namespace opt = sqsgen::optimization;
+  namespace log = sqsgen::log;
   namespace ranges = std::ranges;
 
   using sqsgen::configuration_t;
   using sqsgen::coords_t;
   using sqsgen::lattice_t;
+  using sqsgen::sublattice_mode;
   using sqsgen::io::wire_format;
 
   template <class T> using site_t = core::detail::site<T>;
@@ -357,10 +373,116 @@ namespace {
             "data"_a, "format"_a = wire_format::json);
   }
 
+  // ========================================================================= result set
+
+  // One SRO map -> a list of (shell, i, j, value) tuples; the new map keys carry the fields.
+  template <class T> nb::list pair_sro_entries(const sqsgen::pair_sro_t<T>& m) {
+    nb::list out;
+    for (const auto& [key, value] : m)
+      out.append(nb::make_tuple(key.shell, key.species[0], key.species[1], value));
+    return out;
+  }
+
+  // One triplet-SRO map -> a list of ((s1,s2,s3), (i,j,k), value) tuples.
+  template <class T> nb::list triplet_sro_entries(const sqsgen::triplet_sro_t<T>& m) {
+    nb::list out;
+    for (const auto& [key, value] : m)
+      out.append(nb::make_tuple(nb::make_tuple(key.shells[0], key.shells[1], key.shells[2]),
+                                nb::make_tuple(key.species[0], key.species[1], key.species[2]),
+                                value));
+    return out;
+  }
+
+  // A result plus its set: a result stores only species + SRO, so structure() needs the set's
+  // configuration. The set owns the result; nb::keep_alive ties this view to it.
+  template <class T, sublattice_mode Mode> struct result_ref {
+    const opt::sqs_result_set<T, Mode>* set;
+    std::size_t index;
+    const opt::sqs_result<T, Mode>& get() const { return set->at(index); }
+  };
+
+  template <class T, sublattice_mode Mode>
+  void bind_result_set_types(nb::module_& m, const char* result_name, const char* set_name) {
+    using set_t = opt::sqs_result_set<T, Mode>;
+    using ref_t = result_ref<T, Mode>;
+
+    nb::class_<ref_t>(m, result_name)
+        .def_prop_ro("objective", [](const ref_t& r) { return r.get().total_objective(); })
+        .def_prop_ro("species", [](const ref_t& r) { return r.get().configuration; })
+        .def("structure", [](const ref_t& r) { return r.set->structure(r.get()); })
+        .def("sro",
+             [](const ref_t& r) -> nb::object {
+               const auto& res = r.get();
+               if (!res.pairs) return nb::none();
+               if constexpr (Mode == sublattice_mode::interact) {
+                 return pair_sro_entries<T>(res.pairs->sro);
+               } else {
+                 nb::list out;
+                 for (const auto& sub : res.pairs->sro) out.append(pair_sro_entries<T>(sub));
+                 return out;
+               }
+             })
+        .def("sro_triplets", [](const ref_t& r) -> nb::object {
+          const auto& res = r.get();
+          if (!res.triplets) return nb::none();
+          if constexpr (Mode == sublattice_mode::interact) {
+            return triplet_sro_entries<T>(res.triplets->sro);
+          } else {
+            nb::list out;
+            for (const auto& sub : res.triplets->sro) out.append(triplet_sro_entries<T>(sub));
+            return out;
+          }
+        });
+
+    nb::class_<set_t>(m, set_name)
+        .def_prop_ro("configuration", &set_t::configuration, nb::rv_policy::reference_internal)
+        .def_prop_ro("input", &set_t::input, nb::rv_policy::reference_internal)
+        .def_prop_ro("canonical", &set_t::canonical, nb::rv_policy::reference_internal)
+        .def_prop_ro("statistics", &set_t::stats, nb::rv_policy::reference_internal)
+        .def("__len__", [](const set_t& s) { return s.size(); })
+        .def(
+            "__getitem__",
+            [](const set_t& s, Py_ssize_t i) {
+              const auto n = static_cast<Py_ssize_t>(s.size());
+              if (i < 0) i += n;
+              if (i < 0 || i >= n) throw nb::index_error();
+              return ref_t{&s, static_cast<std::size_t>(i)};
+            },
+            nb::keep_alive<0, 1>())
+        .def(
+            "best",
+            [](const set_t& s) {
+              if (s.size() == 0) throw nb::index_error();
+              return ref_t{&s, 0};
+            },
+            nb::keep_alive<0, 1>())
+        .def(
+            "dump", [](const set_t& s, wire_format fmt) { return dump_bytes(opt::to_dto(s), fmt); },
+            "format"_a = wire_format::json)
+        .def_static(
+            "from_string",
+            [](nb::handle data, wire_format fmt) {
+              auto dto = read_dto<opt::sqs_result_set_dto<T, Mode>>(payload(data), fmt);
+              if (!dto) throw std::runtime_error(dto.error().msg);
+              auto set = opt::from_dto(dto.value());
+              if (!set) throw std::runtime_error(set.error().msg);
+              return std::move(set).value();
+            },
+            "data"_a, "format"_a = wire_format::json);
+  }
+
 }  // namespace
 
 NB_MODULE(_core, m) {
   m.doc() = "sqsgenerator core extension (nanobind, stable ABI >= 3.12)";
+
+#if defined(SQSGEN_MAJOR_VERSION) && defined(SQSGEN_MINOR_VERSION) && defined(SQSGEN_BUILD_NUMBER) \
+    && defined(SQSGEN_BUILD_BRANCH) && defined(SQSGEN_BUILD_COMMIT)
+  m.attr("__version__")
+      = nb::make_tuple(SQSGEN_MAJOR_VERSION, SQSGEN_MINOR_VERSION, SQSGEN_BUILD_NUMBER);
+  m.attr("__build__")
+      = nb::make_tuple(stringify(SQSGEN_BUILD_BRANCH), stringify(SQSGEN_BUILD_COMMIT));
+#endif
 
   nb::enum_<sqsgen::sublattice_mode>(m, "SublatticeMode")
       .value("interact", sqsgen::sublattice_mode::interact)
@@ -377,6 +499,14 @@ NB_MODULE(_core, m) {
       .value("msgpack", sqsgen::io::wire_format::msgpack)
       .value("beve", sqsgen::io::wire_format::beve);
 
+  nb::enum_<log::level>(m, "LogLevel")
+      .value("trace", log::level::trace)
+      .value("debug", log::level::debug)
+      .value("info", log::level::info)
+      .value("warn", log::level::warn)
+      .value("error", log::level::error)
+      .value("off", log::level::off);
+
   bind_atom(m);
 
   bind_structure_types<float>(m, "SiteFloat", "StructureFloat");
@@ -390,4 +520,61 @@ NB_MODULE(_core, m) {
       m, "ConfigurationInputDoubleInteract", "ConfigurationDoubleInteract");
   bind_configuration_types<double, sqsgen::sublattice_mode::split>(
       m, "ConfigurationInputDoubleSplit", "ConfigurationDoubleSplit");
+
+  nb::class_<opt::statistics>(m, "Statistics")
+      .def_ro("iterations", &opt::statistics::iterations)
+      .def_ro("hits", &opt::statistics::hits)
+      .def_ro("seconds", &opt::statistics::seconds);
+
+  nb::class_<opt::progress>(m, "Progress")
+      .def_ro("done", &opt::progress::done)
+      .def_ro("total", &opt::progress::total)
+      .def_ro("elapsed_seconds", &opt::progress::elapsed_seconds)
+      .def_ro("rate", &opt::progress::rate)
+      .def_ro("remaining_seconds", &opt::progress::remaining_seconds)
+      .def_ro("best", &opt::progress::best)
+      .def_ro("since_best", &opt::progress::since_best);
+
+  bind_result_set_types<float, sqsgen::sublattice_mode::interact>(m, "SqsResultFloatInteract",
+                                                                  "SqsResultSetFloatInteract");
+  bind_result_set_types<float, sqsgen::sublattice_mode::split>(m, "SqsResultFloatSplit",
+                                                               "SqsResultSetFloatSplit");
+  bind_result_set_types<double, sqsgen::sublattice_mode::interact>(m, "SqsResultDoubleInteract",
+                                                                   "SqsResultSetDoubleInteract");
+  bind_result_set_types<double, sqsgen::sublattice_mode::split>(m, "SqsResultDoubleSplit",
+                                                                "SqsResultSetDoubleSplit");
+
+  using config_variant
+      = std::variant<cfg_ns::configuration<float, sqsgen::sublattice_mode::interact>,
+                     cfg_ns::configuration<float, sqsgen::sublattice_mode::split>,
+                     cfg_ns::configuration<double, sqsgen::sublattice_mode::interact>,
+                     cfg_ns::configuration<double, sqsgen::sublattice_mode::split>>;
+
+  // optimize() is collective-free here (no MPI in the Python module); the GIL is released while
+  // the kernel runs and re-acquired by the progress callback, which fires on the scheduler thread.
+  m.def(
+      "optimize",
+      [](config_variant conf, log::level level,
+         std::optional<std::function<void(const opt::progress&)>> callback) -> nb::object {
+        log::set_level(level);
+        std::stop_source stop;
+        opt::progress_callback on_progress;
+        if (callback)
+          on_progress = [cb = std::move(callback)](const opt::progress& p) {
+            nb::gil_scoped_acquire gil;
+            (*cb)(p);
+          };
+        return std::visit(
+            [&](const auto& c) -> nb::object {
+              const auto context
+                  = opt::make_local_run_context(c.thread_config, stop.get_token(), on_progress);
+              auto set = [&] {
+                nb::gil_scoped_release nogil;
+                return opt::run(c, context);
+              }();
+              return nb::cast(std::move(set));
+            },
+            conf);
+      },
+      "configuration"_a, "log_level"_a = log::level::warn, "callback"_a = nb::none());
 }
