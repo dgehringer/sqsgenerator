@@ -27,7 +27,7 @@
 //   worker -> head:  request_msg{report}
 //   head -> worker:  package_msg{package, global best}  or  done_msg (once per remote thread)
 // A rank's serve loop ends when every one of its threads got done_msg.
-// The final result gather (MPI_Gatherv) is a separate step after execute().
+// The final result gather is a separate step after execute() (sqsgen/optimization/mpi/gather.h).
 
 namespace sqsgen::optimization::mpi {
 
