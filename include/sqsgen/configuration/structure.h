@@ -10,6 +10,7 @@
 #define SQSGEN_CONFIGURATION_STRUCTURE_H
 
 #include <array>
+#include <cassert>
 #include <optional>
 #include <string>
 #include <variant>
@@ -40,7 +41,8 @@ namespace sqsgen::configuration {
     template <sublattice_mode Mode>
     structure_t<T, Mode> for_mode(const std::vector<sublattice>& composition) const {
       if constexpr (Mode == sublattice_mode::interact) {
-        return make_structure();
+        assert(composition.size() == 1);
+        return make_structure().apply_composition(composition);
       } else if constexpr (Mode == sublattice_mode::split) {
         return make_structure().apply_composition_and_decompose(composition);
       } else
