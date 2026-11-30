@@ -14,8 +14,7 @@
 #include "sqsgen/optimization/result.h"
 #include "sqsgen/types.h"
 
-// Serialization glue only: sqs_result <-> sqs_result_dto. Kept apart from result_impl.hpp so the
-// result module's logic does not mix with the DTO shape forced by our wire format (see result.h).
+// Serialization glue: sqs_result <-> sqs_result_dto, kept out of result_impl.hpp (see result.h).
 
 namespace sqsgen::optimization {
 

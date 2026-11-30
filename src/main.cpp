@@ -105,7 +105,7 @@ namespace {
     return optimization::mpi::make_mpi_run_context(threads, std::move(stop), std::move(on_progress),
                                                    MPI_COMM_WORLD);
 #else
-    return opt::make_local_run_context(threads, std::move(stop), std::move(on_progress));
+    return optimization::make_local_run_context(threads, std::move(stop), std::move(on_progress));
 #endif
   }
 
@@ -133,7 +133,7 @@ namespace {
   }
 
   int cmd_preprocess(const fs::path& input, std::optional<fs::path> output) {
-    // Validation/serialization is not collective; only the primary rank does it.
+    // Validation/serialization is not collective; only the head rank does it.
     if (!is_head()) return EXIT_SUCCESS;
 
     auto config = load_config(input);
@@ -210,7 +210,7 @@ namespace {
     // Fires on the scheduler's main thread, once per progress interval: it is the
     // place both to draw the bar and to honour a pending Ctrl-C. Under MPI only the
     // head gets this callback.
-    optimization::progress_callback on_progress = [&](const opt::progress& p) {
+    optimization::progress_callback on_progress = [&](const optimization::progress& p) {
       if (g_interrupted) stop.request_stop();
       if (!quiet) render_progress(p);
     };
@@ -251,7 +251,7 @@ int main(int argc, char** argv) {
   // head/workers need at least MPI_THREAD_FUNNELED (only the main thread calls MPI).
   int provided = 0;
   MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
-  if (provided < MPI_THREAD_FUNNELED && is_primary())
+  if (provided < MPI_THREAD_FUNNELED && is_head())
     std::cerr << "warning: MPI runtime does not provide MPI_THREAD_FUNNELED\n";
 #endif
 
@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
                          run_cmd.get<bool>("--quiet"), level.value());
       }
     } else {
-      if (is_primary()) std::cerr << program;
+      if (is_head()) std::cerr << program;
       status = EXIT_FAILURE;
     }
   } catch (const std::exception& e) {

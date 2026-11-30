@@ -69,10 +69,8 @@ namespace sqsgen::optimization {
 
   struct sqs_result_hash;
 
-  // ---------------------------------------------------------------- serialization
-  // glaze cannot serialize the SRO maps (keyed by pair_key / triplet_key, which are
-  // structs): the DTO flattens each map into a list of entries. sublattice_mode_nesting
-  // composes on its own, so the DTO mirrors sqs_result with only the map type replaced.
+  // glaze cannot serialize the SRO maps (keyed by pair_key / triplet_key structs): the DTO flattens
+  // each map into a list of entries, mirroring sqs_result with only the map type replaced.
 
   template <class T> struct pair_sro_entry {
     shell_t shell;

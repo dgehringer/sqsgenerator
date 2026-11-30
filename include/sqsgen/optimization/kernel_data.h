@@ -96,8 +96,6 @@ namespace sqsgen::optimization {
   // energy: A = 0,  B = |J|,  s = sign(J)   =>   s B N = J N  (N >= 0)
   template <class Tensor> objective_terms<Tensor> energy_terms(const Tensor& interactions);
 
-  // species: packed index -> atomic number (lattice_data::species)
-
   // Sparse map -> dense tensor (shell, xi, eta). Every cell is looked up by its canonical key,
   // so both (xi, eta) and (eta, xi) get the value. Cells without an entry get `missing`.
   template <class T>

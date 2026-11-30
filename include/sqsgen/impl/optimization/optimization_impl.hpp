@@ -151,8 +151,6 @@ namespace sqsgen::optimization {
     };
   }
 
-  // ======================================================================= results
-
   template <sublattice_mode Mode, class X>
   sublattice_mode_nesting<X, Mode> from_lattices(std::vector<X>&& per_lattice) {
     if constexpr (Mode == sublattice_mode::interact) {

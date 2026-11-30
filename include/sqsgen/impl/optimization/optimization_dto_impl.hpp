@@ -15,9 +15,7 @@
 #include "sqsgen/optimization/optimization.h"
 #include "sqsgen/optimization/result.h"
 
-// Serialization glue only: optimization_output <-> optimization_output_dto. Kept apart from
-// optimization_impl.hpp so the optimizer's logic does not mix with the DTO shape forced by our
-// wire format; each sqs_result is encoded through result_dto_impl.hpp.
+// Serialization glue: optimization_output <-> optimization_output_dto, kept out of the optimizer.
 
 namespace sqsgen::optimization {
 

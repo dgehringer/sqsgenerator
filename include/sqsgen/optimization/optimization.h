@@ -47,8 +47,6 @@ namespace sqsgen::optimization {
 
   namespace configuration = sqsgen::configuration;
 
-  // ======================================================================= iteration modes
-
   /**
    * @brief First configuration of a package (and, in random mode, of every block).
    *
@@ -68,8 +66,6 @@ namespace sqsgen::optimization {
    */
   template <class T, iteration_mode I>
   void advance(const lattice_data<T>& lattice, lattice_scratch& scratch);
-
-  // ======================================================================= one lattice
 
   // objective value of each order; nullopt if the order is not used
   template <class T> struct order_objectives {
@@ -95,8 +91,6 @@ namespace sqsgen::optimization {
                                               const triplet_tensor_t<T>& prefactors,
                                               const core::triplet_class_mapping_t& classes);
 
-  // ======================================================================= kernel
-
   // side effects of a hit (objective <= gate): store the result, lower the gate
   template <class S, class T>
   concept hit_sink = requires(S& sink, T objective, const kernel_scratch& scratch) {
@@ -116,8 +110,6 @@ namespace sqsgen::optimization {
     // fills report::thread with `thread`
     report run(const package& p, std::size_t thread);
   };
-
-  // ======================================================================= results
 
   // per-lattice values -> sublattice nesting (interact: the single lattice, split: all)
   template <sublattice_mode Mode, class X>

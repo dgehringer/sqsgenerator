@@ -15,10 +15,9 @@
 #include "sqsgen/optimization/result_collection.h"
 #include "sqsgen/types.h"
 
-// The final reconciliation step of a distributed run, separate from the work protocol in
-// mpi_source.h: once every rank has finished its own optimization, the head folds the workers'
-// results and statistics into its own. It is the only part of the MPI path that touches the
-// result collection, so it lives on its own and the transport stays free of result concerns.
+// The final reconciliation step of a distributed run: once every rank has finished, the head folds
+// the workers' results and statistics into its own. Kept apart from the work protocol in
+// mpi_source.h, which then stays free of result concerns.
 
 namespace sqsgen::optimization::mpi {
 

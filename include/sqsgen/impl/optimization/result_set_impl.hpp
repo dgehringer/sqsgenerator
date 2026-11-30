@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "sqsgen/optimization/result_set.h"
@@ -19,26 +18,26 @@
 namespace sqsgen::optimization {
 
   template <class T, sublattice_mode Mode>
-  sqs_result_set<T, Mode>::sqs_result_set(cfg::configuration_input<T, Mode> input,
-                                          cfg::configuration<T, Mode> configuration,
+  sqs_result_set<T, Mode>::sqs_result_set(configuration::configuration_input<T, Mode> input,
+                                          configuration::configuration<T, Mode> config,
                                           result_snapshot<T, Mode> results, statistics stats)
       : input_(std::move(input)),
-        configuration_(std::move(configuration)),
+        configuration_(std::move(config)),
         results_(std::move(results)),
         stats_(std::move(stats)) {}
 
   template <class T, sublattice_mode Mode>
-  const cfg::configuration_input<T, Mode>& sqs_result_set<T, Mode>::input() const {
+  const configuration::configuration_input<T, Mode>& sqs_result_set<T, Mode>::input() const {
     return input_;
   }
 
   template <class T, sublattice_mode Mode>
-  const cfg::configuration<T, Mode>& sqs_result_set<T, Mode>::configuration() const {
+  const configuration::configuration<T, Mode>& sqs_result_set<T, Mode>::configuration() const {
     return configuration_;
   }
 
   template <class T, sublattice_mode Mode>
-  const cfg::configuration_input<T, Mode>& sqs_result_set<T, Mode>::canonical() const {
+  const configuration::configuration_input<T, Mode>& sqs_result_set<T, Mode>::canonical() const {
     if (!canonical_) canonical_ = configuration_.to_input();
     return *canonical_;
   }
@@ -65,7 +64,6 @@ namespace sqsgen::optimization {
       if (i < group.size()) return group[i];
       i -= group.size();
     }
-    // out of range: mirror std::vector's UB rather than throw across the module boundary
     return results_.back().second.back();
   }
 
@@ -94,46 +92,10 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
-  sqs_result_set<T, Mode> run(const cfg::configuration<T, Mode>& configuration,
+  sqs_result_set<T, Mode> run(const configuration::configuration<T, Mode>& config,
                               const run_context& context) {
-    optimization_output<T, Mode> out = optimize(configuration, context);
-    return sqs_result_set<T, Mode>{configuration.to_input(), configuration, std::move(out.results),
-                                   out.stats};
-  }
-
-  template <class T, sublattice_mode Mode>
-  sqs_result_set_dto<T, Mode> to_dto(const sqs_result_set<T, Mode>& set) {
-    sqs_result_set_dto<T, Mode> dto;
-    dto.configuration = set.canonical();
-    dto.stats = set.stats();
-    dto.results.reserve(set.results().size());
-    for (const auto& [objective, group] : set.results()) {
-      result_group_dto<T, Mode> encoded;
-      encoded.objective = objective;
-      encoded.results.reserve(group.size());
-      for (const auto& result : group) encoded.results.push_back(to_dto(result));
-      dto.results.push_back(std::move(encoded));
-    }
-    return dto;
-  }
-
-  template <class T, sublattice_mode Mode>
-  cfg::result_t<sqs_result_set<T, Mode>> from_dto(const sqs_result_set_dto<T, Mode>& dto) {
-    auto parsed = cfg::parse_configuration(cfg::configuration_input_variant_t{dto.configuration});
-    if (!parsed) return std::unexpected(std::move(parsed).error());
-
-    result_snapshot<T, Mode> results;
-    results.reserve(dto.results.size());
-    for (const auto& group : dto.results) {
-      std::vector<sqs_result<T, Mode>> decoded;
-      decoded.reserve(group.results.size());
-      for (const auto& result : group.results) decoded.push_back(from_dto(result));
-      results.emplace_back(group.objective, std::move(decoded));
-    }
-
-    return sqs_result_set<T, Mode>{dto.configuration,
-                                   std::get<cfg::configuration<T, Mode>>(std::move(parsed).value()),
-                                   std::move(results), dto.stats};
+    optimization_output<T, Mode> out = optimize(config, context);
+    return sqs_result_set<T, Mode>{config.to_input(), config, std::move(out.results), out.stats};
   }
 
 }  // namespace sqsgen::optimization

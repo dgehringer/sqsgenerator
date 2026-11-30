@@ -80,10 +80,6 @@ namespace {
 
   template <class T> using site_t = core::detail::site<T>;
 
-  // ========================================================================= serialization
-
-  // The five wire formats of sqsgen/io/glaze.h, mapped to glaze's format ids so the
-  // write_supported / read_supported concepts can gate each branch.
   template <class DTO>
   concept all_write_formats
       = glz::write_supported<DTO, glz::JSON> && glz::write_supported<DTO, glz::YAML>
@@ -191,8 +187,6 @@ namespace {
     if (!out) throw std::runtime_error(out.error().msg);
     return nb::bytes(out->data(), out->size());
   }
-
-  // ========================================================================= atom
 
   using sqsgen::python::atom_dto;
 
