@@ -33,10 +33,17 @@ namespace sqsgen::configuration {
     triplet_targets_t<T, Mode> targets;
   };
 
+  enum class sro_mixing_mode { linear, tie_breaker };
+
+  template <class T> struct sro_mixing {
+    sro_mixing_mode mode;
+    std::optional<T> lambda;  // set only for linear; tie_breaker needs none
+  };
+
   template <class T, sublattice_mode Mode> struct sro_objective {
     std::optional<sro_pairs<T, Mode>> pairs;
     std::optional<sro_triplets<T, Mode>> triplets;
-    T lambda;
+    std::optional<sro_mixing<T>> mixing;  // nullopt unless both pairs and triplets are present
   };
 
   template <class T, sublattice_mode Mode> struct sro_pairs_input {
@@ -51,15 +58,20 @@ namespace sqsgen::configuration {
     triplet_targets_input<T, Mode> targets;
     static sro_triplets_input empty() { return {std::nullopt, std::nullopt}; }
   };
+  template <class T> struct sro_mixing_input {
+    std::optional<sro_mixing_mode> mode;  // defaults to tie_breaker
+    std::optional<T> lambda;              // linear only; defaults to W_t / (W_p + W_t)
+  };
+
   template <class T, sublattice_mode Mode> struct sro_objective_input {
     std::optional<sro_pairs_input<T, Mode>> pairs;
     std::optional<sro_triplets_input<T, Mode>> triplets;
-    std::optional<T> lambda;
+    std::optional<sro_mixing_input<T>> mixing;
     static sro_objective_input<T, Mode> empty() {
       return sro_objective_input<T, Mode>{
           .pairs = std::move(sro_pairs_input<T, Mode>::empty()),
           .triplets = std::move(sro_triplets_input<T, Mode>::empty()),
-          .lambda = std::nullopt};
+          .mixing = std::nullopt};
     }
   };
 
@@ -99,11 +111,12 @@ namespace sqsgen::configuration {
       const shell_radii_t<T, Mode>& shell_radii);
 
   /**
-   * @brief Resolve and validate a full SRO objective (pairs, triplets, lambda).
+   * @brief Resolve and validate a full SRO objective (pairs, triplets, mixing).
    *
    * @p pairs and @p triplets select which terms the objective carries: a selected term with no
    * user input is validated from an empty input (all defaults), an unselected term becomes
-   * std::nullopt. @p lambda defaults to 0 when the input omits it.
+   * std::nullopt. Mixing applies only when both terms are present: with no user input it defaults
+   * to tie-breaker, and a linear mixing with no lambda defaults it to W_t / (W_p + W_t).
    *
    * @param structure        structure the targets are checked against.
    * @param triplet_classes  the triplet classes the triplet term is keyed by.
