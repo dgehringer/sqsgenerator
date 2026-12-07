@@ -41,6 +41,11 @@ namespace glz {
     static constexpr auto ids = std::array{"sro", "energy"};
   };
 
+  template <> struct meta<sqsgen::configuration::sro_mixing_mode> {
+    using enum sqsgen::configuration::sro_mixing_mode;
+    static constexpr auto value = glz::enumerate(linear, tie_breaker);
+  };
+
 }  // namespace glz
 
 #define SQSGEN_TRY_ASSIGN(var, ...)                                                   \
@@ -86,8 +91,6 @@ namespace sqsgen::configuration {
       if constexpr (Mode == sublattice_mode::interact) {
         return std::get<1>(core::make_triplet_list(structures, radii, weights, atol, rtol));
       } else if constexpr (Mode == sublattice_mode::split) {
-        // agent: replace this comment with a assert, that all inputs have same size was checked
-        // upstream
         std::vector<core::triplet_class_mapping_t> out;
         out.reserve(structures.size());
         for (std::size_t i = 0; i < structures.size(); ++i)

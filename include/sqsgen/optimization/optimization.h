@@ -93,8 +93,8 @@ namespace sqsgen::optimization {
 
   // side effects of a hit (objective <= gate): store the result, lower the gate
   template <class S, class T>
-  concept hit_sink = requires(S& sink, T objective, const kernel_scratch& scratch) {
-    { sink(objective, scratch) };
+  concept hit_sink = requires(S& sink, objective_key<T> key, const kernel_scratch& scratch) {
+    { sink(key, scratch) };
   };
 
   // satisfies the kernel concept of work_source.h: run(package, thread) -> report
@@ -125,7 +125,7 @@ namespace sqsgen::optimization {
                                  const std::vector<specie_t>& species);
 
   template <class T, sublattice_mode Mode> using result_snapshot
-      = std::vector<std::pair<T, std::vector<sqs_result<T, Mode>>>>;
+      = std::vector<std::pair<objective_key<T>, std::vector<sqs_result<T, Mode>>>>;
 
   // applies to_input_order to every stored configuration
   template <class T, sublattice_mode Mode>
@@ -147,8 +147,15 @@ namespace sqsgen::optimization {
 
   // BEVE-serializable form of optimization_output: the result_snapshot with each sqs_result
   // replaced by its DTO (see result.h). Used to ship a rank's results to the MPI head.
+  // A struct per group, not std::pair: glaze reads a vector of pairs as a map, which it cannot do
+  // for the non-string objective_key.
+  template <class T, sublattice_mode Mode> struct optimization_group_dto {
+    objective_key<T> objective{};
+    std::vector<sqs_result_dto<T, Mode>> results{};
+  };
+
   template <class T, sublattice_mode Mode> struct optimization_output_dto {
-    std::vector<std::pair<T, std::vector<sqs_result_dto<T, Mode>>>> results;
+    std::vector<optimization_group_dto<T, Mode>> results;
     statistics stats;
   };
 

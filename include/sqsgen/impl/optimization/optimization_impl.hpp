@@ -112,28 +112,53 @@ namespace sqsgen::optimization {
     const auto start_time = std::chrono::steady_clock::now();
     if constexpr (I == iteration_mode::random) assert(p.start % data.block_size == 0);
 
+    const bool lazy = data.mixing == objective_mixing::tie_breaker;
+
     std::uint64_t done = 0;
     for (std::uint64_t i = p.start; i < p.start + p.size; ++i) {
       // random: every block starts from the initial configuration with fresh streams
       const bool fresh
           = (i == p.start) || (I == iteration_mode::random && i % data.block_size == 0);
 
-      T value{0};
+      // first pass: advance each lattice to the next configuration. tie-breaker counts only the
+      // pairs here (the gate decides whether the triplets are worth counting); every other mode
+      // counts both and already has its full objective.
+      T primary{0};
       for (std::size_t k = 0; k < data.lattices.size(); ++k) {
         const lattice_data<T>& lattice = data.lattices[k];
         lattice_scratch& s = t.lattices[k];
         if (fresh) begin_iteration<T, I>(lattice, s, i, data.block_size);
         // systematic: the first configuration of a package is the unranked one itself
         if (I == iteration_mode::random || !fresh) advance<T, I>(lattice, s);
-        count_lattice(lattice, s);
-        const order_objectives<T> o = evaluate_lattice(lattice, s, data.objective);
-        value += o.pairs.value_or(T{0}) + o.triplets.value_or(T{0});
+        if (lazy) {
+          count_pairs(s.pair_counts, lattice.pairs->pairs, s.configuration);
+          primary += compute_pair_sro_objective<T>(s.pair_counts, lattice.pairs->terms);
+        } else {
+          count_lattice(lattice, s);
+          const order_objectives<T> o = evaluate_lattice(lattice, s, data.objective);
+          primary += o.pairs.value_or(T{0}) + o.triplets.value_or(T{0});
+        }
       }
       ++done;
 
-      if (value <= gate.load(std::memory_order_relaxed)) {
+      // <= so configurations tied with the gate on pairs still reach the triplet count
+      const bool passed = primary <= gate.load(std::memory_order_relaxed);
+      objective_key<T> key{primary, T{0}};
+      if (lazy && passed) {
+        T secondary{0};
+        for (std::size_t k = 0; k < data.lattices.size(); ++k) {
+          const lattice_data<T>& lattice = data.lattices[k];
+          lattice_scratch& s = t.lattices[k];
+          count_triplets(s.triplet_counts, lattice.triplets->triplets, s.configuration);
+          secondary += compute_triplet_sro_objective<T>(s.triplet_counts, lattice.triplets->terms,
+                                                        lattice.triplets->classes);
+        }
+        key.secondary = secondary;
+      }
+
+      if (passed) {
         ++t.stats.hits;
-        on_hit(value, t);
+        on_hit(key, t);
       }
       if (done % stop_check_interval == 0 && stop.stop_requested()) break;
     }
@@ -283,10 +308,11 @@ namespace sqsgen::optimization {
 
     // a hit: keep at most max_results_per_objective per objective, then lower the gate to the
     // worst objective among the `keep` best (infinity while fewer than `keep` are stored)
-    auto on_hit = [&](T objective, const kernel_scratch& t) {
-      if (results.count_for_objective(objective) >= config.max_results_per_objective) return;
-      results.insert(make_result<T, Mode>(data, t));
-      atomic_min(gate, results.nth_best_objective(config.keep));
+    auto on_hit = [&](objective_key<T> key, const kernel_scratch& t) {
+      if (results.count_for_objective(key) >= config.max_results_per_objective) return;
+      results.insert(key, make_result<T, Mode>(data, t));
+      // the pair gate is the primary of the keep-th best; a worse-on-pairs config is pruned
+      atomic_min(gate, results.nth_best_objective(config.keep).primary);
     };
 
     optimization_kernel<T, I, decltype(on_hit)> kernel{data, scratch, gate, on_hit, context.stop};

@@ -401,7 +401,11 @@ namespace {
     using ref_t = result_ref<T, Mode>;
 
     nb::class_<ref_t>(m, result_name)
-        .def_prop_ro("objective", [](const ref_t& r) { return r.get().total_objective(); })
+        .def_prop_ro("objective",
+                     [](const ref_t& r) {
+                       const auto& key = r.set->objective_at(r.index);
+                       return nb::make_tuple(key.primary, key.secondary);
+                     })
         .def_prop_ro("species", [](const ref_t& r) { return r.get().configuration; })
         .def("structure", [](const ref_t& r) { return r.set->structure(r.get()); })
         .def("sro",

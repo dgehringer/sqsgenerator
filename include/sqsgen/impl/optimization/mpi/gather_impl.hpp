@@ -63,7 +63,7 @@ namespace sqsgen::optimization::mpi {
 
       // results: insert() re-buckets by objective and de-duplicates by configuration
       for (auto& [objective, group] : other.results)
-        for (auto& result : group) results.insert(std::move(result));
+        for (auto& result : group) results.insert(objective, std::move(result));
     }
   }
 

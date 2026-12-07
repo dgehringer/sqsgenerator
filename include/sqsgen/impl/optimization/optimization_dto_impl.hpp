@@ -25,10 +25,11 @@ namespace sqsgen::optimization {
     dto.stats = output.stats;
     dto.results.reserve(output.results.size());
     for (const auto& [objective, group] : output.results) {
-      std::vector<sqs_result_dto<T, Mode>> encoded;
-      encoded.reserve(group.size());
-      for (const auto& result : group) encoded.push_back(to_dto(result));
-      dto.results.emplace_back(objective, std::move(encoded));
+      optimization_group_dto<T, Mode> encoded;
+      encoded.objective = objective;
+      encoded.results.reserve(group.size());
+      for (const auto& result : group) encoded.results.push_back(to_dto(result));
+      dto.results.push_back(std::move(encoded));
     }
     return dto;
   }

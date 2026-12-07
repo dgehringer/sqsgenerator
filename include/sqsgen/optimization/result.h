@@ -10,6 +10,7 @@
 #define SQSGEN_OPTIMIZATION_RESULT_H
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -18,6 +19,15 @@
 #include "sqsgen/types.h"
 
 namespace sqsgen::optimization {
+
+  // Ranking key of a result, ordered lexicographically (primary, then secondary):
+  //   aggregate (energy, or SRO linear/single-term): primary = combined objective, secondary = 0
+  //   SRO tie-breaker:                                primary = pair objective, secondary = triplet
+  template <class T> struct objective_key {
+    T primary{};
+    T secondary{};
+    auto operator<=>(const objective_key&) const = default;
+  };
 
   template <class T> pair_sro_t<T> to_pair_sro(const pair_tensor_t<T>& sro);
 
@@ -63,8 +73,6 @@ namespace sqsgen::optimization {
     std::optional<order_result<T, Mode, triplet_sro_t<T>>> triplets;
 
     bool operator==(const sqs_result& o) const { return configuration == o.configuration; }
-
-    [[nodiscard]] T total_objective() const;
   };
 
   struct sqs_result_hash;

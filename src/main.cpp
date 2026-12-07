@@ -234,9 +234,12 @@ namespace {
                     << "seconds    : " << std::fixed << std::setprecision(3) << out.stats.seconds
                     << '\n'
                     << "results    : " << num_results << '\n';
-          if (!out.results.empty())
-            std::cout << "best       : " << std::setprecision(6) << out.results.front().first
-                      << '\n';
+          if (!out.results.empty()) {
+            const auto& best = out.results.front().first;
+            std::cout << "best       : " << std::setprecision(6) << best.primary;
+            if (best.secondary != 0) std::cout << " (triplets " << best.secondary << ")";
+            std::cout << '\n';
+          }
           if (stop.stop_requested()) std::cerr << "run was interrupted\n";
           return EXIT_SUCCESS;
         },

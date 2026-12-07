@@ -47,8 +47,7 @@ namespace sqsgen::optimization {
   objective_terms<Tensor> sro_terms(const Tensor& prefactors, const Tensor& weights,
                                     const Tensor& target, T scale) {
     using scalar = typename Tensor::Scalar;
-    // omega = scale * weights; folds the global (1 - lambda)/W (or lambda/W) into the per-cell
-    // weight
+    // omega = scale * weights; folds the per-term normalization into the per-cell weight
     const Tensor omega = weights * weights.constant(static_cast<scalar>(scale));
 
     objective_terms<Tensor> terms;
