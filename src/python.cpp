@@ -35,6 +35,7 @@
 #include "sqsgen/core/atom.h"
 #include "sqsgen/core/structure.h"
 #include "sqsgen/io/glaze.h"
+#include "sqsgen/io/schema.h"
 #include "sqsgen/log.h"
 #include "sqsgen/optimization/kernel_data.h"
 #include "sqsgen/optimization/result_set.h"
@@ -67,8 +68,8 @@ namespace {
 
   namespace core = sqsgen::core;
   namespace io = sqsgen::io;
-  namespace cfg_ns = sqsgen::configuration;
-  namespace opt = sqsgen::optimization;
+  namespace configuration = sqsgen::configuration;
+  namespace optimization = sqsgen::optimization;
   namespace log = sqsgen::log;
   namespace ranges = std::ranges;
 
@@ -235,8 +236,6 @@ namespace {
         });
   }
 
-  // ========================================================================= structure / site
-
   template <class T> std::vector<site_t<T>> site_list(const core::structure<T>& s) {
     return s.sites() | ranges::to<std::vector<site_t<T>>>();
   }
@@ -323,16 +322,28 @@ namespace {
         });
   }
 
-  // ========================================================================= configuration
-
   template <class T, sqsgen::sublattice_mode Mode>
   void bind_configuration_types(nb::module_& m, const char* input_name, const char* config_name) {
-    using cfg_in = cfg_ns::configuration_input<T, Mode>;
-    using cfg = cfg_ns::configuration<T, Mode>;
+    using cfg_in = configuration::configuration_input<T, Mode>;
+    using cfg = configuration::configuration<T, Mode>;
 
+    // Scalar/optional fields nanobind binds without extra glue. The compound fields
+    // (structure, composition, shell_radii, iteration, objective) hold custom structs /
+    // variants that are not registered types, so they are reached via dump()/from_string().
     nb::class_<cfg_in>(m, input_name)
         .def_ro("sublattice_mode", &cfg_in::sublattice_mode)
         .def_ro("prec", &cfg_in::prec)
+        .def_ro("atol", &cfg_in::atol)
+        .def_ro("rtol", &cfg_in::rtol)
+        .def_ro("pairs", &cfg_in::pairs)
+        .def_ro("triplets", &cfg_in::triplets)
+        .def_ro("bin_width", &cfg_in::bin_width)
+        .def_ro("peak_isolation", &cfg_in::peak_isolation)
+        .def_ro("chunk_size", &cfg_in::chunk_size)
+        .def_ro("keep", &cfg_in::keep)
+        .def_ro("thread_config", &cfg_in::thread_config)
+        .def_ro("max_results_per_objective", &cfg_in::max_results_per_objective)
+        .def_ro("seed", &cfg_in::seed)
         .def(
             "dump", [](const cfg_in& c, wire_format fmt) { return dump_bytes(c, fmt); },
             "format"_a = wire_format::json)
@@ -348,8 +359,17 @@ namespace {
     nb::class_<cfg>(m, config_name)
         .def_ro("sublattice_mode", &cfg::sublattice_mode)
         .def_ro("prec", &cfg::prec)
+        .def_ro("atol", &cfg::atol)
+        .def_ro("rtol", &cfg::rtol)
         .def_ro("pairs", &cfg::pairs)
         .def_ro("triplets", &cfg::triplets)
+        .def_ro("bin_width", &cfg::bin_width)
+        .def_ro("peak_isolation", &cfg::peak_isolation)
+        .def_ro("chunk_size", &cfg::chunk_size)
+        .def_ro("keep", &cfg::keep)
+        .def_ro("thread_config", &cfg::thread_config)
+        .def_ro("max_results_per_objective", &cfg::max_results_per_objective)
+        .def_ro("seed", &cfg::seed)
         .def("to_input", &cfg::to_input)
         .def(
             "dump", [](const cfg& c, wire_format fmt) { return dump_bytes(c.to_input(), fmt); },
@@ -359,15 +379,13 @@ namespace {
             [](nb::handle data, wire_format fmt) {
               auto input = read_dto<cfg_in>(payload(data), fmt);
               if (!input) throw std::runtime_error(input.error().msg);
-              auto parsed = cfg_ns::parse_configuration(
-                  cfg_ns::configuration_input_variant_t{std::move(input).value()});
+              auto parsed = configuration::parse_configuration(
+                  configuration::configuration_input_variant_t{std::move(input).value()});
               if (!parsed) throw std::runtime_error(parsed.error().msg);
               return std::get<cfg>(std::move(parsed).value());
             },
             "data"_a, "format"_a = wire_format::json);
   }
-
-  // ========================================================================= result set
 
   // One SRO map -> a list of (shell, i, j, value) tuples; the new map keys carry the fields.
   template <class T> nb::list pair_sro_entries(const sqsgen::pair_sro_t<T>& m) {
@@ -390,14 +408,14 @@ namespace {
   // A result plus its set: a result stores only species + SRO, so structure() needs the set's
   // configuration. The set owns the result; nb::keep_alive ties this view to it.
   template <class T, sublattice_mode Mode> struct result_ref {
-    const opt::sqs_result_set<T, Mode>* set;
+    const optimization::sqs_result_set<T, Mode>* set;
     std::size_t index;
-    const opt::sqs_result<T, Mode>& get() const { return set->at(index); }
+    const optimization::sqs_result<T, Mode>& get() const { return set->at(index); }
   };
 
   template <class T, sublattice_mode Mode>
   void bind_result_set_types(nb::module_& m, const char* result_name, const char* set_name) {
-    using set_t = opt::sqs_result_set<T, Mode>;
+    using set_t = optimization::sqs_result_set<T, Mode>;
     using ref_t = result_ref<T, Mode>;
 
     nb::class_<ref_t>(m, result_name)
@@ -455,14 +473,17 @@ namespace {
             },
             nb::keep_alive<0, 1>())
         .def(
-            "dump", [](const set_t& s, wire_format fmt) { return dump_bytes(opt::to_dto(s), fmt); },
+            "dump",
+            [](const set_t& s, wire_format fmt) {
+              return dump_bytes(optimization::to_dto(s), fmt);
+            },
             "format"_a = wire_format::json)
         .def_static(
             "from_string",
             [](nb::handle data, wire_format fmt) {
-              auto dto = read_dto<opt::sqs_result_set_dto<T, Mode>>(payload(data), fmt);
+              auto dto = read_dto<optimization::sqs_result_set_dto<T, Mode>>(payload(data), fmt);
               if (!dto) throw std::runtime_error(dto.error().msg);
-              auto set = opt::from_dto(dto.value());
+              auto set = optimization::from_dto(dto.value());
               if (!set) throw std::runtime_error(set.error().msg);
               return std::move(set).value();
             },
@@ -519,19 +540,19 @@ NB_MODULE(_core, m) {
   bind_configuration_types<double, sqsgen::sublattice_mode::split>(
       m, "ConfigurationInputDoubleSplit", "ConfigurationDoubleSplit");
 
-  nb::class_<opt::statistics>(m, "Statistics")
-      .def_ro("iterations", &opt::statistics::iterations)
-      .def_ro("hits", &opt::statistics::hits)
-      .def_ro("seconds", &opt::statistics::seconds);
+  nb::class_<optimization::statistics>(m, "Statistics")
+      .def_ro("iterations", &optimization::statistics::iterations)
+      .def_ro("hits", &optimization::statistics::hits)
+      .def_ro("seconds", &optimization::statistics::seconds);
 
-  nb::class_<opt::progress>(m, "Progress")
-      .def_ro("done", &opt::progress::done)
-      .def_ro("total", &opt::progress::total)
-      .def_ro("elapsed_seconds", &opt::progress::elapsed_seconds)
-      .def_ro("rate", &opt::progress::rate)
-      .def_ro("remaining_seconds", &opt::progress::remaining_seconds)
-      .def_ro("best", &opt::progress::best)
-      .def_ro("since_best", &opt::progress::since_best);
+  nb::class_<optimization::progress>(m, "Progress")
+      .def_ro("done", &optimization::progress::done)
+      .def_ro("total", &optimization::progress::total)
+      .def_ro("elapsed_seconds", &optimization::progress::elapsed_seconds)
+      .def_ro("rate", &optimization::progress::rate)
+      .def_ro("remaining_seconds", &optimization::progress::remaining_seconds)
+      .def_ro("best", &optimization::progress::best)
+      .def_ro("since_best", &optimization::progress::since_best);
 
   bind_result_set_types<float, sqsgen::sublattice_mode::interact>(m, "SqsResultFloatInteract",
                                                                   "SqsResultSetFloatInteract");
@@ -543,36 +564,55 @@ NB_MODULE(_core, m) {
                                                                 "SqsResultSetDoubleSplit");
 
   using config_variant
-      = std::variant<cfg_ns::configuration<float, sqsgen::sublattice_mode::interact>,
-                     cfg_ns::configuration<float, sqsgen::sublattice_mode::split>,
-                     cfg_ns::configuration<double, sqsgen::sublattice_mode::interact>,
-                     cfg_ns::configuration<double, sqsgen::sublattice_mode::split>>;
+      = std::variant<configuration::configuration<float, sqsgen::sublattice_mode::interact>,
+                     configuration::configuration<float, sqsgen::sublattice_mode::split>,
+                     configuration::configuration<double, sqsgen::sublattice_mode::interact>,
+                     configuration::configuration<double, sqsgen::sublattice_mode::split>>;
 
   // optimize() is collective-free here (no MPI in the Python module); the GIL is released while
   // the kernel runs and re-acquired by the progress callback, which fires on the scheduler thread.
   m.def(
       "optimize",
       [](config_variant conf, log::level level,
-         std::optional<std::function<void(const opt::progress&)>> callback) -> nb::object {
+         std::optional<std::function<void(const optimization::progress&)>> callback) -> nb::object {
         log::set_level(level);
         std::stop_source stop;
-        opt::progress_callback on_progress;
+        optimization::progress_callback on_progress;
         if (callback)
-          on_progress = [cb = std::move(callback)](const opt::progress& p) {
+          on_progress = [cb = std::move(callback)](const optimization::progress& p) {
             nb::gil_scoped_acquire gil;
             (*cb)(p);
           };
         return std::visit(
             [&](const auto& c) -> nb::object {
-              const auto context
-                  = opt::make_local_run_context(c.thread_config, stop.get_token(), on_progress);
+              const auto context = optimization::make_local_run_context(
+                  c.thread_config, stop.get_token(), on_progress);
               auto set = [&] {
                 nb::gil_scoped_release nogil;
-                return opt::run(c, context);
+                return optimization::run(c, context);
               }();
               return nb::cast(std::move(set));
             },
             conf);
       },
       "configuration"_a, "log_level"_a = log::level::warn, "callback"_a = nb::none());
+
+  // JSON Schema (draft 2020-12) of the configuration input document, one per (prec, mode).
+  m.def(
+      "configuration_input_schema",
+      [](sqsgen::prec p, sqsgen::sublattice_mode mode) -> std::string {
+        using sqsgen::sublattice_mode;
+        const auto emit = [](auto&& schema) -> std::string {
+          if (!schema) throw std::runtime_error(schema.error().msg);
+          return std::move(schema).value();
+        };
+        if (p == sqsgen::prec::Single && mode == sublattice_mode::interact)
+          return emit(io::configuration_input_schema<float, sublattice_mode::interact>());
+        if (p == sqsgen::prec::Single && mode == sublattice_mode::split)
+          return emit(io::configuration_input_schema<float, sublattice_mode::split>());
+        if (p == sqsgen::prec::Double && mode == sublattice_mode::split)
+          return emit(io::configuration_input_schema<double, sublattice_mode::split>());
+        return emit(io::configuration_input_schema<double, sublattice_mode::interact>());
+      },
+      "prec"_a = sqsgen::prec::Double, "sublattice_mode"_a = sqsgen::sublattice_mode::interact);
 }
