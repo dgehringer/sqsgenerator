@@ -36,7 +36,7 @@ namespace sqsgen::io {
     println(std::format("CRYST1{:9.3f}{:9.3f}{:9.3f}{:7.2f}{:7.2f}{:7.2f} P 1", a, b, c, alpha,
                         beta, gamma));
 
-    coords_t<T> cart_coords = filtered.frac_coords * filtered.lattice.transpose();
+    coords_t<T> cart_coords = filtered.frac_coords * filtered.lattice;
 
     std::size_t maxnum = 100000;
     println("MODEL     0");
