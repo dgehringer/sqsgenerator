@@ -124,7 +124,7 @@ namespace sqsgen::core {
           }
         }
 
-    return core::structure<T>(structure.lattice * scale, supercell_coords, supercell_species,
+    return core::structure<T>(scale * structure.lattice, supercell_coords, supercell_species,
                               structure.pbc);
   }
 
