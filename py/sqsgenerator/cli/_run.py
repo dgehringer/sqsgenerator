@@ -1,4 +1,6 @@
 import threading
+from collections.abc import Callable
+from typing import Any
 
 import click
 
@@ -16,26 +18,29 @@ def run_optimization(
     finished = threading.Event()
     # The optimization runs on a worker thread so the main thread stays free to catch
     # KeyboardInterrupt; the callback (on the scheduler thread) forwards it via stop().
-    state: dict[str, object] = {"bar": None, "pos": 0, "result": None}
+    bar: Any = None
+    position = 0
+    result: SqsResultSet | None = None
 
-    def _callback(progress: Progress, stop) -> None:
+    def _callback(progress: Progress, stop: Callable[[], None]) -> None:
+        nonlocal bar, position
         if stop_requested.is_set():
             stop()
             return
         if quiet:
             return
-        if state["bar"] is None:
+        if bar is None:
             bar = click.progressbar(
                 length=progress.total, label="Optimizing", fill_char="█", empty_char=" "
             )
             bar.__enter__()
-            state["bar"] = bar
-        if (delta := progress.done - state["pos"]) > 0:
-            state["bar"].update(delta)
-            state["pos"] = progress.done
+        if (delta := progress.done - position) > 0:
+            bar.update(delta)
+            position = progress.done
 
     def _optimize() -> None:
-        state["result"] = optimize(config, level=log_level, callback=_callback)
+        nonlocal result
+        result = optimize(config, level=log_level, callback=_callback)
         finished.set()
 
     thread = threading.Thread(target=_optimize)
@@ -47,7 +52,7 @@ def run_optimization(
         stop_requested.set()
     finally:
         thread.join()
-        if state["bar"] is not None:
-            state["bar"].__exit__(None, None, None)
+        if bar is not None:
+            bar.__exit__(None, None, None)
 
-    return state["result"]
+    return result

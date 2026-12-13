@@ -1,5 +1,6 @@
 import os
 from types import MappingProxyType
+from typing import TextIO
 
 import click
 
@@ -55,7 +56,7 @@ def cli() -> None:
     default=False,
     help="Suppress progress bar and optimization info",
 )
-def run(_input: click.File, log: str, quiet: bool) -> None:
+def run(_input: TextIO, log: str, quiet: bool) -> None:
     log_level = _LOG_LEVELS[log]
     if (
         result := run_optimization(_input.read(), log_level=log_level, quiet=quiet)
@@ -90,7 +91,7 @@ def run(_input: click.File, log: str, quiet: bool) -> None:
     default="-",
     help="write the schema to a file instead of stdout",
 )
-def schema(prec: str, mode: str, output: click.File) -> None:
+def schema(prec: str, mode: str, output: TextIO) -> None:
     output.write(schema_json(prec, mode))
 
 
@@ -114,5 +115,5 @@ def schema(prec: str, mode: str, output: click.File) -> None:
     default=False,
     help="Open the link in a web browser",
 )
-def link(_input: click.File, open_in_browser: bool) -> None:
+def link(_input: TextIO, open_in_browser: bool) -> None:
     _link(_input.read(), open_in_browser)

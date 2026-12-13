@@ -1,6 +1,6 @@
 import json
 import warnings
-from typing import Any
+from typing import Any, cast
 
 from ._adapters import read as _read
 from .core import (
@@ -114,4 +114,5 @@ def optimize(
         SqsResultSet: The result of the optimization process.
     """
     c = config if isinstance(config, _PARSED_TYPES) else parse_config(config)
-    return _optimize(c, log_level=level, callback=callback)
+    # _core.optimize is typed to return object; it returns the SqsResultSet matching the config.
+    return cast(SqsResultSet, _optimize(c, log_level=level, callback=callback))
