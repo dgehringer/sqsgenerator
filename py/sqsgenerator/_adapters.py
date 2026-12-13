@@ -87,7 +87,7 @@ if HAVE_PYMATGEN:
             Structure: The converted Structure object.
         """
         return _structure_type(prec)(
-            ps.lattice.matrix,
+            ps.lattice.matrix,  # ty: ignore[invalid-argument-type]
             ps.frac_coords,
             [s.specie.Z for s in ps],
         )
@@ -273,7 +273,7 @@ def sqsgen_formats() -> tuple[str, ...]:
     return "poscar", "cif", "json"
 
 
-def deduce_format(filename: str) -> tuple[str, str]:
+def deduce_format(filename: str) -> tuple[Literal["sqsgen", "ase", "pymatgen"], str]:
     """
     Deduce the file format from the file extension.
 
@@ -358,14 +358,12 @@ def write(
         fmt (str): The file format to use.
     """
     structure = structure.without_vacancies()
-    if fmt is not None and (
-        not filename.endswith(f"{backend}.{fmt}") or not filename.endswith(fmt)
-    ):
+    if fmt is not None and not filename.endswith(fmt):
         raise ValueError(
             "The filename must end with the format extension if explicitly specified."
         )
 
-    backend, fmt = (fmt, backend) if fmt is not None else deduce_format(filename)
+    backend, fmt = (backend, fmt) if fmt is not None else deduce_format(filename)
 
     def _write_str(s: str | bytes) -> None:
         with open(filename, "w" if isinstance(s, str) else "wb") as f:
@@ -374,7 +372,9 @@ def write(
     if backend == "ase":
         write_ase(to_ase(structure), filename, fmt)
     elif backend == "pymatgen":
-        write_pymatgen(to_pymatgen(structure), filename, fmt)
+        write_pymatgen(
+            to_pymatgen(structure), filename, fmt
+        )  # ty: ignore[invalid-argument-type]
     elif backend == "sqsgen":
         if fmt == "cif":
             _write_str(structure.to_format(StructureFormat.cif))
@@ -423,7 +423,9 @@ def read(
     if backend == "ase":
         return from_ase(read_ase(filename, fmt), prec)
     elif backend == "pymatgen":
-        return from_pymatgen(read_pymatgen(filename, fmt), prec)
+        return from_pymatgen(
+            read_pymatgen(filename, fmt), prec
+        )  # ty: ignore[invalid-argument-type]
     elif backend == "sqsgen":
         if fmt in ("vasp", "poscar"):
             return _structure_type(prec).from_format(
