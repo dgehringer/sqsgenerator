@@ -515,6 +515,15 @@ namespace {
     using set_t = optimization::sqs_result_set<T, Mode>;
     using ref_t = result_ref<T, Mode>;
 
+    // Interact mode yields one list; split mode yields one list per sublattice.
+    constexpr const char* sro_sig = Mode == sublattice_mode::interact
+                                        ? "def sro(self) -> list[PairSroParameter] | None"
+                                        : "def sro(self) -> list[list[PairSroParameter]] | None";
+    constexpr const char* sro_triplets_sig
+        = Mode == sublattice_mode::interact
+              ? "def sro_triplets(self) -> list[TripletSroParameter] | None"
+              : "def sro_triplets(self) -> list[list[TripletSroParameter]] | None";
+
     nb::class_<ref_t>(m, result_name)
         .def_prop_ro("objective",
                      [](const ref_t& r) {
@@ -523,27 +532,32 @@ namespace {
                      })
         .def_prop_ro("species", [](const ref_t& r) { return r.get().configuration; })
         .def("structure", [](const ref_t& r) { return r.set->structure(r.get()); })
-        .def("sro",
-             [](const ref_t& r) -> nb::object {
-               const auto& res = r.get();
-               if (!res.pairs) return nb::none();
-               if constexpr (Mode == sublattice_mode::interact) {
-                 return pair_sro_entries<T>(res.pairs->sro);
-               } else {
-                 return map_to_list(res.pairs->sro,
-                                    [](const auto& sub) { return pair_sro_entries<T>(sub); });
-               }
-             })
-        .def("sro_triplets", [](const ref_t& r) -> nb::object {
-          const auto& res = r.get();
-          if (!res.triplets) return nb::none();
-          if constexpr (Mode == sublattice_mode::interact) {
-            return triplet_sro_entries<T>(res.triplets->sro);
-          } else {
-            return map_to_list(res.triplets->sro,
-                               [](const auto& sub) { return triplet_sro_entries<T>(sub); });
-          }
-        });
+        .def(
+            "sro",
+            [](const ref_t& r) -> nb::object {
+              const auto& res = r.get();
+              if (!res.pairs) return nb::none();
+              if constexpr (Mode == sublattice_mode::interact) {
+                return pair_sro_entries<T>(res.pairs->sro);
+              } else {
+                return map_to_list(res.pairs->sro,
+                                   [](const auto& sub) { return pair_sro_entries<T>(sub); });
+              }
+            },
+            nb::sig(sro_sig))
+        .def(
+            "sro_triplets",
+            [](const ref_t& r) -> nb::object {
+              const auto& res = r.get();
+              if (!res.triplets) return nb::none();
+              if constexpr (Mode == sublattice_mode::interact) {
+                return triplet_sro_entries<T>(res.triplets->sro);
+              } else {
+                return map_to_list(res.triplets->sro,
+                                   [](const auto& sub) { return triplet_sro_entries<T>(sub); });
+              }
+            },
+            nb::sig(sro_triplets_sig));
 
     nb::class_<set_t>(m, set_name)
         .def_prop_ro("configuration", &set_t::configuration, nb::rv_policy::reference_internal)
