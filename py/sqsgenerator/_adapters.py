@@ -2,6 +2,8 @@ import functools
 import os.path
 from typing import Literal, NamedTuple, get_args
 
+import numpy as np
+
 from .core import Prec, Structure, StructureDouble, StructureFloat, StructureFormat
 
 try:
@@ -201,10 +203,12 @@ if HAVE_ASE:
         Returns:
             Structure: The converted Structure object.
         """
+        # ase.cell.Cell / numpy integer arrays must be passed as plain arrays and ints,
+        # the structure constructor does not coerce them.
         return _structure_type(prec)(
-            atom.cell,
+            np.asarray(atom.cell),
             atom.get_scaled_positions(),
-            atom.numbers,
+            atom.numbers.tolist(),
         )
 
     def read_ase(filename: str, fmt: str) -> Atoms:
