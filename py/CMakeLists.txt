@@ -41,6 +41,16 @@ target_compile_definitions(_core PRIVATE
 
 install(TARGETS _core LIBRARY DESTINATION sqsgenerator/core)
 
+nanobind_add_stub(
+        _core_stub
+        MODULE _core
+        OUTPUT "${CMAKE_BINARY_DIR}/_core.pyi"
+        MARKER_FILE "${CMAKE_BINARY_DIR}/py.typed"
+        PYTHON_PATH $<TARGET_FILE_DIR:_core>
+        DEPENDS _core)
+install(FILES "${CMAKE_BINARY_DIR}/_core.pyi" DESTINATION sqsgenerator/core)
+install(FILES "${CMAKE_BINARY_DIR}/py.typed" DESTINATION sqsgenerator)
+
 if (DEFINED VCPKG_INSTALLED_DIR)
   set(SQSGEN_SBOM_FILE "${CMAKE_BINARY_DIR}/sbom.spdx.json")
   add_custom_command(
