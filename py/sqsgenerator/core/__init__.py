@@ -30,6 +30,7 @@ from ._core import (
     StructureFormat,
     SublatticeMode,
     TripletSroParameter,
+    WireFormat,
     configuration_input_schema,
     optimize,
 )
@@ -111,6 +112,7 @@ __all__ = [
     "StructureFormat",
     "SublatticeMode",
     "TripletSroParameter",
+    "WireFormat",
     "__build__",
     "__version__",
     "configuration_input_schema",

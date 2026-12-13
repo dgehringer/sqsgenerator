@@ -12,12 +12,16 @@ maintainers = [
 ]
 dependencies = [
     "numpy",
+    "click",
 ]
 dynamic = ["version"]
 
 [project.urls]
 Homepage = "https://github.com/dgehringer/sqsgenerator"
 Issues = "https://github.com/dgehringer/sqsgenerator/issues"
+
+[project.scripts]
+sqsgen = "sqsgenerator.cli:cli"
 
 [project.optional-dependencies]
 test = [
