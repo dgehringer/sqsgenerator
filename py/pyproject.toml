@@ -1,0 +1,82 @@
+[project]
+name = "sqsgenerator"
+description = "Create atomic structures for solid solutions for molecular simulations"
+readme = "../README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [
+    { name = "Dominik Gehringer", email = "dominik@gehringer.tech" },
+]
+maintainers = [
+    { name = "Dominik Gehringer", email = "dominik@gehringer.tech" },
+]
+dependencies = [
+    "numpy",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/dgehringer/sqsgenerator"
+Issues = "https://github.com/dgehringer/sqsgenerator/issues"
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "pymatgen",
+    "ase",
+]
+dev = [
+    "ruff",
+    "ty",
+]
+
+[build-system]
+requires = [
+    "scikit-build-core>=0.10",
+    "nanobind>=2.0.0",
+]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+wheel.py-api = "cp312"
+wheel.packages = ["sqsgenerator"]
+build.verbose = true
+logging.level = "INFO"
+cmake.version = ">=3.27"
+cmake.args = [
+    "-DCMAKE_TOOLCHAIN_FILE=../vcpkg/scripts/buildsystems/vcpkg.cmake",
+    "-DVCPKG_MANIFEST_DIR=..",
+    "-DVCPKG_INSTALLED_DIR=../vcpkg_installed",
+]
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "../vcpkg.json"
+regex = '''(?sx)
+"version-string"\s*:\s*"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)",
+'''
+result = "{major}.{minor}.{patch}"
+
+[tool.cibuildwheel]
+build = "cp312-*"
+build-frontend = "build"
+
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+musllinux-x86_64-image = "musllinux_1_2"
+musllinux-aarch64-image = "musllinux_1_2"
+
+[tool.ruff]
+extend-exclude = ["sqsgenerator/core/_core.pyi"]
+
+[tool.ruff.lint]
+extend-select = [
+    "B",
+    "I",
+    "PGH",
+    "RUF",
+    "UP",
+]
+ignore = ["F401", "RUF001"]
