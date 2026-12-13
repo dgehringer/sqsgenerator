@@ -145,8 +145,8 @@ namespace sqsgen::optimization {
     statistics stats;
   };
 
-  // BEVE-serializable form of optimization_output: the result_snapshot with each sqs_result
-  // replaced by its DTO (see result.h). Used to ship a rank's results to the MPI head.
+  // BEVE-serializable form of optimization_output:
+  // Used to ship a rank's results to the MPI head.
   // A struct per group, not std::pair: glaze reads a vector of pairs as a map, which it cannot do
   // for the non-string objective_key.
   template <class T, sublattice_mode Mode> struct optimization_group_dto {
