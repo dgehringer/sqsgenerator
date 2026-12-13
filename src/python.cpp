@@ -693,14 +693,17 @@ NB_MODULE(_core, m) {
   m.def(
       "optimize",
       [](config_variant conf, log::level level,
-         std::optional<std::function<void(const optimization::progress&)>> callback) -> nb::object {
+         std::optional<std::function<void(const optimization::progress&, std::function<void()>)>>
+             callback) -> nb::object {
         log::set_level(level);
         std::stop_source stop;
         optimization::progress_callback on_progress;
         if (callback)
-          on_progress = [cb = std::move(callback)](const optimization::progress& p) {
+          // The stop_source is copyable and shares its stop-state with the token handed to the run
+          // context, so request_stop() from the callback cancels the running optimization.
+          on_progress = [cb = std::move(callback), stop](const optimization::progress& p) {
             nb::gil_scoped_acquire gil;
-            (*cb)(p);
+            (*cb)(p, [stop]() mutable { stop.request_stop(); });
           };
         return std::visit(
             [&](const auto& c) -> nb::object {
