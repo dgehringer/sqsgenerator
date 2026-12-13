@@ -19,6 +19,7 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <format>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -288,18 +289,20 @@ namespace {
 
   template <class T>
   void bind_structure_types(nb::module_& m, const char* site_name, const char* structure_name) {
-    nb::class_<site_t<T>>(m, site_name)
-        .def_ro("index", &site_t<T>::index)
-        .def_ro("specie", &site_t<T>::specie)
-        .def_ro("frac_coords", &site_t<T>::frac_coords)
-        .def("atom", &site_t<T>::atom)
-        .def(
-            "__lt__", [](const site_t<T>& a, const site_t<T>& b) { return a < b; },
-            nb::is_operator())
-        .def(
-            "__eq__", [](const site_t<T>& a, const site_t<T>& b) { return a == b; },
-            nb::is_operator())
-        .def("__hash__", [](const site_t<T>& s) { return typename site_t<T>::hasher{}(s); });
+    auto site
+        = nb::class_<site_t<T>>(m, site_name)
+              .def_ro("index", &site_t<T>::index)
+              .def_ro("specie", &site_t<T>::specie)
+              .def_ro("frac_coords", &site_t<T>::frac_coords)
+              .def("atom", &site_t<T>::atom)
+              .def(
+                  "__lt__", [](const site_t<T>& a, const site_t<T>& b) { return a < b; },
+                  nb::is_operator())
+              .def(
+                  "__eq__", [](const site_t<T>& a, const site_t<T>& b) { return a == b; },
+                  nb::is_operator())
+              .def("__hash__", [](const site_t<T>& s) { return typename site_t<T>::hasher{}(s); });
+    site.attr("__match_args__") = nb::make_tuple("index", "specie", "frac_coords");
 
     nb::class_<core::structure<T>>(m, structure_name)
         .def(nb::init<const lattice_t<T>&, const coords_t<T>&, const configuration_t&,
@@ -425,28 +428,78 @@ namespace {
             "data"_a, "format"_a = wire_format::json);
   }
 
-  // Apply `fn` to each element of `range` and collect the results into a Python list.
   template <class Range, class Fn> nb::list map_to_list(Range&& range, Fn&& fn) {
     nb::list out;
     for (auto&& element : std::forward<Range>(range)) out.append(fn(element));
     return out;
   }
 
-  // One SRO map -> a list of (shell, i, j, value) tuples; the new map keys carry the fields.
+  struct pair_sro_parameter {
+    std::size_t shell;
+    std::string i;
+    std::string j;
+    double value;
+  };
+
+  struct triplet_sro_parameter {
+    std::size_t xi;
+    std::size_t eta;
+    std::size_t zeta;
+    std::string i;
+    std::string j;
+    std::string k;
+    double value;
+  };
+
   template <class T> nb::list pair_sro_entries(const sqsgen::pair_sro_t<T>& m) {
     return map_to_list(m, [](const auto& entry) {
       const auto& [key, value] = entry;
-      return nb::make_tuple(key.shell, key.species[0], key.species[1], value);
+      return pair_sro_parameter{static_cast<std::size_t>(key.shell),
+                                atom_from_z(key.species[0]).symbol,
+                                atom_from_z(key.species[1]).symbol, static_cast<double>(value)};
     });
   }
 
-  // One triplet-SRO map -> a list of ((s1,s2,s3), (i,j,k), value) tuples.
   template <class T> nb::list triplet_sro_entries(const sqsgen::triplet_sro_t<T>& m) {
     return map_to_list(m, [](const auto& entry) {
       const auto& [key, value] = entry;
-      return nb::make_tuple(nb::make_tuple(key.shells[0], key.shells[1], key.shells[2]),
-                            nb::make_tuple(key.species[0], key.species[1], key.species[2]), value);
+      return triplet_sro_parameter{static_cast<std::size_t>(key.shells[0]),
+                                   static_cast<std::size_t>(key.shells[1]),
+                                   static_cast<std::size_t>(key.shells[2]),
+                                   atom_from_z(key.species[0]).symbol,
+                                   atom_from_z(key.species[1]).symbol,
+                                   atom_from_z(key.species[2]).symbol,
+                                   static_cast<double>(value)};
     });
+  }
+
+  void bind_sro_parameters(nb::module_& m) {
+    auto pair = nb::class_<pair_sro_parameter>(m, "PairSroParameter")
+                    .def_ro("shell", &pair_sro_parameter::shell)
+                    .def_ro("i", &pair_sro_parameter::i)
+                    .def_ro("j", &pair_sro_parameter::j)
+                    .def_ro("value", &pair_sro_parameter::value)
+                    .def("__repr__", [](const pair_sro_parameter& p) {
+                      return std::format("PairSroParameter(shell={}, i='{}', j='{}', value={})",
+                                         p.shell, p.i, p.j, p.value);
+                    });
+    pair.attr("__match_args__") = nb::make_tuple("shell", "i", "j", "value");
+
+    auto triplet
+        = nb::class_<triplet_sro_parameter>(m, "TripletSroParameter")
+              .def_ro("xi", &triplet_sro_parameter::xi)
+              .def_ro("eta", &triplet_sro_parameter::eta)
+              .def_ro("zeta", &triplet_sro_parameter::zeta)
+              .def_ro("i", &triplet_sro_parameter::i)
+              .def_ro("j", &triplet_sro_parameter::j)
+              .def_ro("k", &triplet_sro_parameter::k)
+              .def_ro("value", &triplet_sro_parameter::value)
+              .def("__repr__", [](const triplet_sro_parameter& p) {
+                return std::format(
+                    "TripletSroParameter(xi={}, eta={}, zeta={}, i='{}', j='{}', k='{}', value={})",
+                    p.xi, p.eta, p.zeta, p.i, p.j, p.k, p.value);
+              });
+    triplet.attr("__match_args__") = nb::make_tuple("xi", "eta", "zeta", "i", "j", "k", "value");
   }
 
   // A result plus its set: a result stores only species + SRO, so structure() needs the set's
@@ -603,6 +656,8 @@ NB_MODULE(_core, m) {
       .def_ro("remaining_seconds", &optimization::progress::remaining_seconds)
       .def_ro("best", &optimization::progress::best)
       .def_ro("since_best", &optimization::progress::since_best);
+
+  bind_sro_parameters(m);
 
   bind_result_set_types<float, sqsgen::sublattice_mode::interact>(m, "SqsResultFloatInteract",
                                                                   "SqsResultSetFloatInteract");
