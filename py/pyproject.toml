@@ -72,6 +72,10 @@ manylinux-aarch64-image = "manylinux_2_28"
 musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
 
+[[tool.ty.overrides]]
+include = ["sqsgenerator/core/_core.pyi"]
+rules = { "incompatible-method-override" = "ignore" }
+
 [tool.ruff]
 extend-exclude = ["sqsgenerator/core/_core.pyi"]
 

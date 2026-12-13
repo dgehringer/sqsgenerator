@@ -37,9 +37,9 @@ from ._core import (
 from ._core import (
     __build__ as __core__build__,
 )
-from ._core import (
-    __version__ as __core__version__,
-)
+
+# nanobind's stub generator omits the __version__ dunder, so the generated stub lacks it.
+from ._core import __version__ as __core__version__  # ty: ignore[missing-module-member]
 
 __version__ = __core__version__
 

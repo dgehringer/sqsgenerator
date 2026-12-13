@@ -1,6 +1,6 @@
 import functools
 import os.path
-from typing import Literal, NamedTuple, cast, get_args
+from typing import Literal, NamedTuple, get_args
 
 from .core import Prec, Structure, StructureDouble, StructureFloat, StructureFormat
 
@@ -321,7 +321,7 @@ def deduce_format(filename: str) -> tuple[str, str]:
                     "ASE is not installed. Please install it to use this format."
                 )
             if fmt in ase_formats():
-                return "ase", cast(str, fmt)
+                return "ase", fmt
             else:
                 raise ValueError(
                     "ase only supports one of this formats: "
@@ -333,7 +333,7 @@ def deduce_format(filename: str) -> tuple[str, str]:
                     "Pymatgen is not installed. Please install it to use this format."
                 )
             if fmt in pymatgen_formats():
-                return "pymatgen", cast(str, fmt)
+                return "pymatgen", fmt
             else:
                 raise ValueError(
                     "pymatgen only supports one of this formats: "
