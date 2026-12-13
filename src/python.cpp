@@ -36,6 +36,7 @@
 #include "sqsgen/core/structure.h"
 #include "sqsgen/io/glaze.h"
 #include "sqsgen/io/schema.h"
+#include "sqsgen/io/structure.h"
 #include "sqsgen/log.h"
 #include "sqsgen/optimization/kernel_data.h"
 #include "sqsgen/optimization/result_set.h"
@@ -49,10 +50,7 @@ namespace nb = nanobind;
 using namespace nb::literals;
 
 namespace sqsgen::python {
-  // core::atom has a private constructor, so glaze cannot read it back; this plain
-  // aggregate is its wire form. The element is fully determined by its ordinal Z, so
-  // deserialization rebuilds the canonical atom through atom::from_z. It needs external
-  // linkage (not an anonymous namespace), as glaze's reflection takes its address.
+
   struct atom_dto {
     sqsgen::specie_t z;
     std::string name;
@@ -248,6 +246,47 @@ namespace {
   }
 
   template <class T>
+  std::string structure_to_format(const core::structure<T>& s, io::structure_format fmt) {
+    using sf = io::structure_format;
+    switch (fmt) {
+      case sf::sqsgen:
+        return io::structure_adapter<T, sf::sqsgen>::format(s, wire_format::json);
+      case sf::pymatgen:
+        return io::structure_adapter<T, sf::pymatgen>::format(s);
+      case sf::ase:
+        return io::structure_adapter<T, sf::ase>::format(s, wire_format::json);
+      case sf::cif:
+        return io::structure_adapter<T, sf::cif>::format(s);
+      case sf::poscar:
+        return io::structure_adapter<T, sf::poscar>::format(s);
+      case sf::pdb:
+        return io::structure_adapter<T, sf::pdb>::format(s);
+    }
+    throw std::invalid_argument("unknown structure format");
+  }
+
+  // Parse a structure from a file format. Only pymatgen, poscar and sqsgen provide a reader;
+  // cif, pdb and ase are write-only.
+  template <class T>
+  core::structure<T> structure_from_format(const std::string& data, io::structure_format fmt) {
+    using sf = io::structure_format;
+    const auto unwrap = [](auto&& result) -> core::structure<T> {
+      if (!result) throw std::runtime_error(result.error().msg);
+      return std::move(result).value();
+    };
+    switch (fmt) {
+      case sf::sqsgen:
+        return unwrap(io::structure_adapter<T, sf::sqsgen>::read(data, wire_format::json));
+      case sf::pymatgen:
+        return unwrap(io::structure_adapter<T, sf::pymatgen>::read(data));
+      case sf::poscar:
+        return unwrap(io::structure_adapter<T, sf::poscar>::read(data));
+      default:
+        throw std::invalid_argument("this structure format cannot be read, only written");
+    }
+  }
+
+  template <class T>
   void bind_structure_types(nb::module_& m, const char* site_name, const char* structure_name) {
     nb::class_<site_t<T>>(m, site_name)
         .def_ro("index", &site_t<T>::index)
@@ -305,6 +344,8 @@ namespace {
               return s.value();
             },
             "data"_a, "format"_a = wire_format::json)
+        .def("to_format", &structure_to_format<T>, "format"_a)
+        .def_static("from_format", &structure_from_format<T>, "data"_a, "format"_a)
         .def("__len__", [](const core::structure<T>& s) { return s.size(); })
         .def("__mul__",
              [](const core::structure<T>& s, const std::array<std::size_t, 3>& scale) {
@@ -327,9 +368,6 @@ namespace {
     using cfg_in = configuration::configuration_input<T, Mode>;
     using cfg = configuration::configuration<T, Mode>;
 
-    // Scalar/optional fields nanobind binds without extra glue. The compound fields
-    // (structure, composition, shell_radii, iteration, objective) hold custom structs /
-    // variants that are not registered types, so they are reached via dump()/from_string().
     nb::class_<cfg_in>(m, input_name)
         .def_ro("sublattice_mode", &cfg_in::sublattice_mode)
         .def_ro("prec", &cfg_in::prec)
@@ -387,22 +425,28 @@ namespace {
             "data"_a, "format"_a = wire_format::json);
   }
 
+  // Apply `fn` to each element of `range` and collect the results into a Python list.
+  template <class Range, class Fn> nb::list map_to_list(Range&& range, Fn&& fn) {
+    nb::list out;
+    for (auto&& element : std::forward<Range>(range)) out.append(fn(element));
+    return out;
+  }
+
   // One SRO map -> a list of (shell, i, j, value) tuples; the new map keys carry the fields.
   template <class T> nb::list pair_sro_entries(const sqsgen::pair_sro_t<T>& m) {
-    nb::list out;
-    for (const auto& [key, value] : m)
-      out.append(nb::make_tuple(key.shell, key.species[0], key.species[1], value));
-    return out;
+    return map_to_list(m, [](const auto& entry) {
+      const auto& [key, value] = entry;
+      return nb::make_tuple(key.shell, key.species[0], key.species[1], value);
+    });
   }
 
   // One triplet-SRO map -> a list of ((s1,s2,s3), (i,j,k), value) tuples.
   template <class T> nb::list triplet_sro_entries(const sqsgen::triplet_sro_t<T>& m) {
-    nb::list out;
-    for (const auto& [key, value] : m)
-      out.append(nb::make_tuple(nb::make_tuple(key.shells[0], key.shells[1], key.shells[2]),
-                                nb::make_tuple(key.species[0], key.species[1], key.species[2]),
-                                value));
-    return out;
+    return map_to_list(m, [](const auto& entry) {
+      const auto& [key, value] = entry;
+      return nb::make_tuple(nb::make_tuple(key.shells[0], key.shells[1], key.shells[2]),
+                            nb::make_tuple(key.species[0], key.species[1], key.species[2]), value);
+    });
   }
 
   // A result plus its set: a result stores only species + SRO, so structure() needs the set's
@@ -433,9 +477,8 @@ namespace {
                if constexpr (Mode == sublattice_mode::interact) {
                  return pair_sro_entries<T>(res.pairs->sro);
                } else {
-                 nb::list out;
-                 for (const auto& sub : res.pairs->sro) out.append(pair_sro_entries<T>(sub));
-                 return out;
+                 return map_to_list(res.pairs->sro,
+                                    [](const auto& sub) { return pair_sro_entries<T>(sub); });
                }
              })
         .def("sro_triplets", [](const ref_t& r) -> nb::object {
@@ -444,9 +487,8 @@ namespace {
           if constexpr (Mode == sublattice_mode::interact) {
             return triplet_sro_entries<T>(res.triplets->sro);
           } else {
-            nb::list out;
-            for (const auto& sub : res.triplets->sro) out.append(triplet_sro_entries<T>(sub));
-            return out;
+            return map_to_list(res.triplets->sro,
+                               [](const auto& sub) { return triplet_sro_entries<T>(sub); });
           }
         });
 
@@ -517,6 +559,14 @@ NB_MODULE(_core, m) {
       .value("cbor", sqsgen::io::wire_format::cbor)
       .value("msgpack", sqsgen::io::wire_format::msgpack)
       .value("beve", sqsgen::io::wire_format::beve);
+
+  nb::enum_<sqsgen::io::structure_format>(m, "StructureFormat")
+      .value("sqsgen", sqsgen::io::structure_format::sqsgen)
+      .value("pymatgen", sqsgen::io::structure_format::pymatgen)
+      .value("ase", sqsgen::io::structure_format::ase)
+      .value("cif", sqsgen::io::structure_format::cif)
+      .value("poscar", sqsgen::io::structure_format::poscar)
+      .value("pdb", sqsgen::io::structure_format::pdb);
 
   nb::enum_<log::level>(m, "LogLevel")
       .value("trace", log::level::trace)
@@ -597,7 +647,6 @@ NB_MODULE(_core, m) {
       },
       "configuration"_a, "log_level"_a = log::level::warn, "callback"_a = nb::none());
 
-  // JSON Schema (draft 2020-12) of the configuration input document, one per (prec, mode).
   m.def(
       "configuration_input_schema",
       [](sqsgen::prec p, sqsgen::sublattice_mode mode) -> std::string {
