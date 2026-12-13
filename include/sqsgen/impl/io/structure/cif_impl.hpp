@@ -31,7 +31,7 @@ namespace sqsgen::io {
     auto sorted = filtered.sorted([](auto&& a, auto&& b) { return a.specie < b.specie; });
     auto unique_species = core::sorted_vector<specie_t>{sorted.species};
     auto num_species = helpers::count(sorted.species);
-    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).symbol; };
+    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).value().symbol; };
     std::string result;
     result.reserve(filtered.size() * 144);
 

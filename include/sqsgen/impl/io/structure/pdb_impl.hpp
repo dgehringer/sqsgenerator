@@ -26,7 +26,7 @@ namespace sqsgen::io {
     std::string result;
     result.reserve(filtered.size() * 144);
 
-    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).symbol; };
+    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).value().symbol; };
 
     const auto println
         = [&result](std::string const& line) { result.append(std::format("{}\n", line)); };
