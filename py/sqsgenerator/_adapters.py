@@ -376,9 +376,7 @@ def write(
     if backend == "ase":
         write_ase(to_ase(structure), filename, fmt)
     elif backend == "pymatgen":
-        write_pymatgen(
-            to_pymatgen(structure), filename, fmt
-        )  # ty: ignore[invalid-argument-type]
+        write_pymatgen(to_pymatgen(structure), filename, fmt)  # ty: ignore
     elif backend == "sqsgen":
         if fmt == "cif":
             _write_str(structure.to_format(StructureFormat.cif))
@@ -427,9 +425,7 @@ def read(
     if backend == "ase":
         return from_ase(read_ase(filename, fmt), prec)
     elif backend == "pymatgen":
-        return from_pymatgen(
-            read_pymatgen(filename, fmt), prec
-        )  # ty: ignore[invalid-argument-type]
+        return from_pymatgen(read_pymatgen(filename, fmt), prec)  # ty: ignore
     elif backend == "sqsgen":
         if fmt in ("vasp", "poscar"):
             return _structure_type(prec).from_format(

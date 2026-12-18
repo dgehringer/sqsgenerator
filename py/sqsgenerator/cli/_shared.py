@@ -48,9 +48,7 @@ def render_table(
     buf = buf or io.StringIO()
     buf.write(
         sep.join(
-            click.style(
-                title.ljust(w), **header_style
-            )  # ty: ignore[invalid-argument-type]
+            click.style(title.ljust(w), **header_style)  # ty: ignore
             for title, w in zip(columns, max_widths, strict=False)
         )
         + "\n"
@@ -58,9 +56,7 @@ def render_table(
     for row in rows:
         buf.write(
             sep.join(
-                click.style(
-                    value.ljust(w), **styles.get(title, {})
-                )  # ty: ignore[invalid-argument-type]
+                click.style(value.ljust(w), **styles.get(title, {}))  # ty: ignore
                 for value, title, w in zip(row, columns, max_widths, strict=False)
             )
             + "\n"
