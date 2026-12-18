@@ -65,12 +65,17 @@ result = "{major}.{minor}.{patch}"
 [tool.cibuildwheel]
 build = "cp312-*"
 build-frontend = "build"
+test-extras = ["test"]
+test-command = "pytest {project}/tests"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [[tool.ty.overrides]]
 include = ["sqsgenerator/core/_core.pyi"]
@@ -87,4 +92,4 @@ extend-select = [
     "RUF",
     "UP",
 ]
-ignore = ["F401", "RUF001"]
+ignore = ["F401", "RUF001", "UP038"]
