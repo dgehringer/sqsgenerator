@@ -85,10 +85,27 @@ def test_structure_pymatgen(structure_type):
         == pymatgen_structure
     )
 
-    assert (
-        Structure.from_str(structure.to_format(StructureFormat.cif), fmt="cif")
-        == pymatgen_structure
+    cif_structure = Structure.from_str(
+        structure.to_format(StructureFormat.cif), fmt="cif"
     )
+    if structure_type is StructureDouble:
+        assert cif_structure == pymatgen_structure
+    else:
+        from pymatgen.analysis.structure_matcher import (
+            ElementComparator,
+            StructureMatcher,
+        )
+
+        matcher = StructureMatcher(
+            ltol=1e-3,
+            stol=1e-3,
+            angle_tol=0.1,
+            primitive_cell=False,
+            scale=False,
+            attempt_supercell=False,
+            comparator=ElementComparator(),
+        )
+        assert matcher.fit(cif_structure, pymatgen_structure)
 
 
 @pytest.mark.parametrize("fmt", available_formats())

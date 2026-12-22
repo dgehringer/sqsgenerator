@@ -156,7 +156,6 @@ def test_structure_vacancies(structure_type):
 
     assert len(structure) == 4
     assert len(structure.without_vacancies()) == 2
-    # without_vacancies is an idempotent operation
     assert len(structure.without_vacancies()) == len(
         structure.without_vacancies().without_vacancies()
     )
