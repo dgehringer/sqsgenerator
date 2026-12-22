@@ -32,23 +32,23 @@ namespace sqsgen::optimization {
   public:
     sqs_result_collection() = default;
 
-    bool insert(result_t&& r);
+    bool insert(objective_key<T> key, result_t&& r);
 
     void merge(sqs_result_collection&& other);
 
-    std::size_t count_for_objective(T objective) const;
+    std::size_t count_for_objective(objective_key<T> key) const;
 
-    [[nodiscard]] T nth_best_objective(std::size_t n) const;
+    [[nodiscard]] objective_key<T> nth_best_objective(std::size_t n) const;
 
     [[nodiscard]] std::size_t num_results() const;
 
-    std::vector<std::pair<T, std::vector<result_t>>> snapshot() const;
+    std::vector<std::pair<objective_key<T>, std::vector<result_t>>> snapshot() const;
 
   private:
-    bucket* bucket_for(T key);
+    bucket* bucket_for(objective_key<T> key);
 
     mutable std::mutex structure_mutex_;
-    std::map<T, std::unique_ptr<bucket>> buckets_;
+    std::map<objective_key<T>, std::unique_ptr<bucket>> buckets_;
   };
 
 };  // namespace sqsgen::optimization

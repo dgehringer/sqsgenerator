@@ -122,7 +122,7 @@ namespace sqsgen::io {
       return std::format("{:23.16f} {:23.16f} {:23.16f}", row(0), row(1), row(2));
     };
 
-    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).symbol; };
+    const auto z_to_symbol = [](auto&& z) { return core::atom::from_z(z).value().symbol; };
     // generate first line
     std::string composition_string
         = detail::join(unique_species | views::transform([&](auto&& s) {

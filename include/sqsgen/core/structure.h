@@ -59,7 +59,19 @@ namespace sqsgen::core {
 
   template <class T> class structure {
   public:
+    /**
+     * @brief Row-major lattice: each row is a lattice vector (row 0 = a, 1 = b, 2 = c),
+     * matching the pymatgen and ASE convention.
+     *
+     * Consequences of this layout, relied on throughout the code and the I/O adapters:
+     * Cartesian coordinates are `cartesian = frac_coords * lattice` (fractional coordinates
+     * as row vectors); equivalently `lattice.transpose() * frac_column`. A supercell scales
+     * each vector by its replication factor via `diag(a, b, c) * lattice` (left-multiply),
+     * not `lattice * diag(...)`, which would scale Cartesian columns and shear non-orthogonal
+     * cells. Adapters that serialize a column-vector layout must transpose explicitly.
+     */
     lattice_t<T> lattice;
+    /// Fractional coordinates, one atom per row, in the same order as @ref species.
     coords_t<T> frac_coords;
     configuration_t species;
     std::array<bool, 3> pbc = {true, true, true};

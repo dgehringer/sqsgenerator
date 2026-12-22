@@ -12,7 +12,6 @@
 #include <ankerl/unordered_dense.h>
 
 #include <cstddef>
-#include <numeric>
 #include <vector>
 
 #include "sqsgen/core/helpers/misc.h"
@@ -48,23 +47,6 @@ namespace sqsgen::optimization {
     out.reserve(sro.size());
     for (const auto& tensor : sro) out.push_back(to_pair_sro(tensor));
     return out;
-  }
-
-  template <class T, sublattice_mode Mode> T sqs_result<T, Mode>::total_objective() const {
-    // sum of the pair and triplet objective (over every sublattice in split mode)
-    T total{0};
-    if constexpr (Mode == sublattice_mode::interact) {
-      if (pairs) total += pairs->objective;
-      if (triplets) total += triplets->objective;
-    } else if constexpr (Mode == sublattice_mode::split) {
-      if (pairs) total = std::accumulate(pairs->objective.begin(), pairs->objective.end(), total);
-      if (triplets)
-        total = std::accumulate(triplets->objective.begin(), triplets->objective.end(), total);
-    } else {
-      static_assert(Mode == sublattice_mode::interact || Mode == sublattice_mode::split,
-                    "unhandled sublattice_mode");
-    }
-    return total;
   }
 
   /**

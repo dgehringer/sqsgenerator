@@ -1,4 +1,4 @@
-name: native-ci
+name: native
 
 on:
   push:
@@ -13,67 +13,68 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 
 jobs:
   build:
+    if: >
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'native-') ||
+      !(startsWith(github.head_ref, 'python-') ||
+        startsWith(github.head_ref, 'wasm-') ||
+        startsWith(github.head_ref, 'wheels-'))
     runs-on: ubuntu-latest
-    env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg/.cache
 
     steps:
-      - name: install openmpi
+      - name: Install OpenMPI and Ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y openmpi-bin libopenmpi-dev
+          sudo apt-get install -y --no-install-recommends openmpi-bin libopenmpi-dev ninja-build
 
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Cache vcpkg binaries
-        id: cache-vcpkg
+      - name: Resolve vcpkg commit
+        id: vcpkg
+        run: echo "sha=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg binary packages
         uses: actions/cache@v6
         with:
-          path: |
-            ${{ github.workspace }}/vcpkg/buildtrees
-            ${{ github.workspace }}/vcpkg/packages
-            ${{ github.workspace }}/vcpkg/downloads
-            ${{ github.workspace }}/vcpkg/installed
-            ${{ github.workspace }}/vcpkg/.cache
-          key: vcpkg-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('**/vcpkg.json') }}
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-native-${{ runner.os }}-${{ steps.vcpkg.outputs.sha }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ github.workflow }}-
+            vcpkg-native-${{ runner.os }}-${{ steps.vcpkg.outputs.sha }}-
+            vcpkg-native-${{ runner.os }}-
 
-      - uses: lukka/run-vcpkg@v11
+      - name: Bootstrap vcpkg
+        run: |
+          mkdir -p "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
+          ./vcpkg/bootstrap-vcpkg.sh
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: 3.12
+      - name: Configure and build the test suite
+        run: |
+          cmake --preset native-tests
+          cmake --build build/tests
 
-      - name: build ctest executables
-        run: ${{ github.workspace }}/scripts/build-tests.sh build-tests
+      - name: Run ctest
+        run: |
+          mkdir -p "${{ github.workspace }}/junit"
+          ctest --test-dir build/tests --output-on-failure \
+            --output-junit "${{ github.workspace }}/junit/test-results.xml"
 
-      - name: run ctest
-        run: ctest --test-dir ${{ github.workspace }}/build-tests --verbose --output-junit ${{ github.workspace }}/junit/test-results.xml
-
-      - name: upload ctest test results
+      - name: Upload ctest results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ctest-results-${{ matrix.os }}
+          name: ctest-results
           path: junit/test-results.xml
 
-      - name: build cli app
-        run: ${{ github.workspace }}/scripts/build-cli.sh build-cli
+      - name: Configure and build the CLI (with MPI)
+        run: |
+          cmake --preset cli
+          cmake --build build/cli --target sqsgen
 
-      - name: build cli app (MPI version)
-        run: ${{ github.workspace }}/scripts/build-cli.sh build-cli-mpi
-        env:
-          MPI_CXX: mpicxx.openmpi
-          MPI_CC: mpicc.openmpi"
-
-      - name: run sqsgen --version
-        run: ${{ github.workspace }}/build-cli/sqsgen --version
-
-      - name: run sqsgen --version (MPI)
-        run: ${{ github.workspace }}/build-cli-mpi/sqsgen --version
+      - name: Run sqsgen --version (MPI)
+        run: ./build/cli/sqsgen --version

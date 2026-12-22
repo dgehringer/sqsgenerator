@@ -68,6 +68,15 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
+  const objective_key<T>& sqs_result_set<T, Mode>::objective_at(std::size_t i) const {
+    for (const auto& [objective, group] : results_) {
+      if (i < group.size()) return objective;
+      i -= group.size();
+    }
+    return results_.back().first;
+  }
+
+  template <class T, sublattice_mode Mode>
   const sqs_result<T, Mode>& sqs_result_set<T, Mode>::best() const {
     return results_.front().second.front();
   }

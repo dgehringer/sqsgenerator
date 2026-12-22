@@ -65,6 +65,9 @@ namespace sqsgen::optimization {
     /// The i-th result in ascending-objective order (0 = best). No bounds check.
     const sqs_result<T, Mode>& at(std::size_t i) const;
 
+    /// The ranking key of the i-th result (same order as at()). No bounds check.
+    const objective_key<T>& objective_at(std::size_t i) const;
+
     /// The best result (lowest objective). Precondition: size() > 0.
     const sqs_result<T, Mode>& best() const;
 
@@ -98,7 +101,7 @@ namespace sqsgen::optimization {
   // A struct, not std::pair: glaze reads a vector of pairs as a map, which its msgpack/json paths
   // cannot do for a non-string key.
   template <class T, sublattice_mode Mode> struct result_group_dto {
-    T objective{};
+    objective_key<T> objective{};
     std::vector<sqs_result_dto<T, Mode>> results{};
   };
 

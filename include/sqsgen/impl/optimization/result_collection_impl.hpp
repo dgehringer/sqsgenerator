@@ -19,8 +19,7 @@
 namespace sqsgen::optimization {
 
   template <class T, sublattice_mode Mode>
-  bool sqs_result_collection<T, Mode>::insert(result_t&& r) {
-    const T key = r.total_objective();
+  bool sqs_result_collection<T, Mode>::insert(objective_key<T> key, result_t&& r) {
     bucket* b = bucket_for(key);
     std::scoped_lock lock(b->mutex);
     return b->results.insert(std::move(r)).second;
@@ -39,18 +38,19 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
-  std::size_t sqs_result_collection<T, Mode>::count_for_objective(T objective) const {
+  std::size_t sqs_result_collection<T, Mode>::count_for_objective(objective_key<T> key) const {
     std::scoped_lock lock(structure_mutex_);
-    auto it = buckets_.find(objective);
+    auto it = buckets_.find(key);
     if (it == buckets_.end()) return 0;
     std::scoped_lock bl(it->second->mutex);
     return it->second->results.size();
   }
 
   template <class T, sublattice_mode Mode>
-  T sqs_result_collection<T, Mode>::nth_best_objective(std::size_t n) const {
+  objective_key<T> sqs_result_collection<T, Mode>::nth_best_objective(std::size_t n) const {
     std::scoped_lock lock(structure_mutex_);
-    if (n >= buckets_.size()) return std::numeric_limits<T>::infinity();
+    const T inf = std::numeric_limits<T>::infinity();
+    if (n >= buckets_.size()) return objective_key<T>{inf, inf};
     auto it = buckets_.begin();
     std::advance(it, n);
     return it->first;
@@ -67,11 +67,11 @@ namespace sqsgen::optimization {
     return total;
   }
 
-  template <class T, sublattice_mode Mode>
-  std::vector<std::pair<T, std::vector<typename sqs_result_collection<T, Mode>::result_t>>>
+  template <class T, sublattice_mode Mode> std::vector<
+      std::pair<objective_key<T>, std::vector<typename sqs_result_collection<T, Mode>::result_t>>>
   sqs_result_collection<T, Mode>::snapshot() const {
     std::scoped_lock lock(structure_mutex_);
-    std::vector<std::pair<T, std::vector<result_t>>> out;
+    std::vector<std::pair<objective_key<T>, std::vector<result_t>>> out;
     out.reserve(buckets_.size());
     for (auto const& [key, b] : buckets_) {  // map iterates in objective order
       std::scoped_lock bl(b->mutex);
@@ -82,7 +82,7 @@ namespace sqsgen::optimization {
 
   template <class T, sublattice_mode Mode>
   typename sqs_result_collection<T, Mode>::bucket* sqs_result_collection<T, Mode>::bucket_for(
-      T key) {
+      objective_key<T> key) {
     std::scoped_lock lock(structure_mutex_);
     auto it = buckets_.find(key);
     if (it == buckets_.end()) it = buckets_.emplace(key, std::make_unique<bucket>()).first;

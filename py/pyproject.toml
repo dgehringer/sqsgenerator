@@ -1,0 +1,126 @@
+[project]
+name = "sqsgenerator"
+description = "Create atomic structures for solid solutions for molecular simulations"
+readme = "../README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [
+    { name = "Dominik Gehringer", email = "dominik@gehringer.tech" },
+]
+maintainers = [
+    { name = "Dominik Gehringer", email = "dominik@gehringer.tech" },
+]
+dependencies = [
+    "numpy",
+    "click",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/dgehringer/sqsgenerator"
+Issues = "https://github.com/dgehringer/sqsgenerator/issues"
+
+[project.scripts]
+sqsgen = "sqsgenerator.cli:cli"
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "pymatgen",
+    "ase",
+]
+dev = [
+    "ruff",
+    "ty",
+]
+
+[build-system]
+requires = [
+    "scikit-build-core>=0.10",
+    "nanobind>=2.0.0",
+]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+wheel.py-api = "cp312"
+wheel.packages = ["sqsgenerator"]
+build.verbose = true
+logging.level = "INFO"
+cmake.version = ">=3.27"
+cmake.args = [
+    "-DCMAKE_TOOLCHAIN_FILE=../vcpkg/scripts/buildsystems/vcpkg.cmake",
+    "-DVCPKG_MANIFEST_DIR=..",
+    "-DVCPKG_INSTALLED_DIR=../vcpkg_installed",
+]
+
+# Regular CPython gets the abi3 (cp312) tag; free-threaded builds have no stable ABI, so clear
+# py-api to let them be tagged version-specific (cp313t, cp314t).
+[[tool.scikit-build.overrides]]
+if.abi-flags = "t"
+wheel.py-api = ""
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "../vcpkg.json"
+regex = '''(?sx)
+"version-string"\s*:\s*"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)",
+'''
+result = "{major}.{minor}.{patch}"
+
+[tool.cibuildwheel]
+# 1.) One abi3 wheel (cp312) serves every regular CPython >= 3.12, now and future.
+# 2.) Free-threaded interpreters have no stable ABI, so they get version-specific wheels (cp314t).
+
+build = ["cp312-*", "cp314t-*"]
+skip = "*-win32"
+build-frontend = "build"
+test-extras = ["test"]
+
+test-command = "pytest {package}/tests"
+
+test-skip = "*t-*"
+
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+musllinux-x86_64-image = "musllinux_1_2"
+musllinux-aarch64-image = "musllinux_1_2"
+
+environment-pass = [
+    "VCPKG_DEFAULT_BINARY_CACHE",
+]
+
+before-all = [
+    "if command -v apk >/dev/null 2>&1; then apk add --no-cache build-base cmake samurai curl zip unzip tar git bash; elif command -v dnf >/dev/null 2>&1; then dnf -y install curl zip unzip tar git; elif command -v yum >/dev/null 2>&1; then yum -y install curl zip unzip tar git; fi",
+    "if command -v apk >/dev/null 2>&1; then export VCPKG_FORCE_SYSTEM_BINARIES=1; fi; bash ./vcpkg/bootstrap-vcpkg.sh",
+]
+
+[tool.cibuildwheel.macos]
+archs = ["universal2"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "14.0" }
+
+# musl (and only musl) must use the system cmake/ninja for the package install step too.
+[[tool.cibuildwheel.overrides]]
+select = "*-musllinux_*"
+environment = { VCPKG_FORCE_SYSTEM_BINARIES = "1" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[[tool.ty.overrides]]
+include = ["sqsgenerator/core/_core.pyi"]
+rules = { "incompatible-method-override" = "ignore" }
+
+[tool.ruff]
+extend-exclude = ["sqsgenerator/core/_core.pyi"]
+
+[tool.ruff.lint]
+extend-select = [
+    "B",
+    "I",
+    "PGH",
+    "RUF",
+    "UP",
+]
+ignore = ["F401", "RUF001", "UP038"]

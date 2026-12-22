@@ -7,43 +7,67 @@ on:
   push:
     branches:
       - main
-
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: write
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  VCPKG_FEATURE_FLAGS: "-manifests"
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 
 jobs:
   build_wheels:
+    name: wheels (${{ matrix.os }})
+    if: >
+      github.event_name == 'release' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && startsWith(github.head_ref, 'wheels-'))
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ windows-latest, macos-15, ubuntu-latest, ubuntu-22.04-arm ]
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - windows-latest
+          - windows-11-arm
+          - macos-latest
 
     steps:
-
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - uses: friendlyanon/setup-vcpkg@v1
-        if: ${{ runner.os != 'Linux' }}
+      - name: Resolve vcpkg commit
+        id: vcpkg
+        shell: bash
+        run: echo "sha=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-wheels-${{ matrix.os }}-${{ steps.vcpkg.outputs.sha }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-wheels-${{ matrix.os }}-${{ steps.vcpkg.outputs.sha }}-
+            vcpkg-wheels-${{ matrix.os }}-
+
+      - name: Create vcpkg cache dir
+        shell: bash
+        run: mkdir -p "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
       - uses: pypa/cibuildwheel@v4.2
         with:
-          package-dir: ./python
+          package-dir: ./py
           output-dir: wheelhouse
         env:
-          CIBW_ARCHS_WINDOWS: "AMD64"
-          CIBW_BUILD_FRONTEND: "build"
-          CIBW_BEFORE_ALL_LINUX: |
-            dnf -y install curl zip unzip tar git
-            ./vcpkg/bootstrap-vcpkg.sh
-          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_34
-          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_34
+          # Linux builds run vcpkg inside the cibuildwheel container; bind-mount the host
+          # cache dir at the same path so the files backend (passed in via environment-pass)
+          # persists to the host cache. macOS/Windows run on the host and inherit the dir.
+          CIBW_CONTAINER_ENGINE: "docker; create_args: --volume=${{ env.VCPKG_DEFAULT_BINARY_CACHE }}:${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
       - name: Upload wheels
         uses: actions/upload-artifact@v7
@@ -51,18 +75,13 @@ jobs:
           name: cibw-wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
 
-
   upload_all:
-    name: Upload if release
+    name: Upload to PyPI if release
     needs: [ build_wheels ]
     runs-on: ubuntu-latest
     if: github.event_name == 'release' && github.event.action == 'published'
 
     steps:
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-
       - uses: actions/download-artifact@v8
         with:
           pattern: cibw-*

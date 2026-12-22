@@ -13,6 +13,12 @@
       "dependencies": [
         "argparse"
       ]
+    },
+    "tests": {
+      "description": "Unit test suite (Catch2)",
+      "dependencies": [
+        "catch2"
+      ]
     }
   }
 }

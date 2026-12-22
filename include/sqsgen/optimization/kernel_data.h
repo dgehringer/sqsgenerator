@@ -59,10 +59,16 @@ namespace sqsgen::optimization {
     std::optional<triplet_data<T>> triplets;  // nullopt: no triplets
   };
 
+  // how the pair and triplet objectives combine into a result's ranking key:
+  //   aggregate   - one scalar (energy, or SRO linear with lambda folded into the weights)
+  //   tie_breaker - lexicographic (pairs, then triplets); triplets counted lazily past the gate
+  enum class objective_mixing { aggregate, tie_breaker };
+
   template <class T> struct kernel_data {
     std::vector<lattice_data<T>> lattices;  // interact: 1, split: one per sublattice
     std::uint64_t block_size;               // random: reseed every block_size iterations
     objective_kind objective;               // sro or energy
+    objective_mixing mixing{objective_mixing::aggregate};
   };
 
   struct statistics {
@@ -88,7 +94,7 @@ namespace sqsgen::optimization {
   template <class T> kernel_scratch make_scratch(const kernel_data<T>& data);
 
   // sro: omega = scale * weights,  A = omega (target - 1),  B = omega f,  s = 1 (0 if omega = 0)
-  // scale = (1 - lambda) / W_pairs  or  lambda / W_triplets
+  // scale = 1 / W (per-term normalization)
   template <class Tensor, class T> objective_terms<Tensor> sro_terms(const Tensor& prefactors,
                                                                      const Tensor& weights,
                                                                      const Tensor& target, T scale);

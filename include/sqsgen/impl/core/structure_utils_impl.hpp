@@ -40,8 +40,6 @@ namespace sqsgen::core {
     auto c{lattice.row(2)};
 
     matrix_t<T> distances = matrix_t<T>::Ones(num_atoms, num_atoms) * std::numeric_limits<T>::max();
-#pragma omp parallel for schedule(static) shared(distances) \
-    firstprivate(a, b, c, num_atoms, cart_coords) if (num_atoms > 100)
     for (auto i = 0; i < num_atoms; i++) {
       auto p1{cart_coords.row(i)};
       for (auto j = i; j < num_atoms; j++) {
@@ -124,7 +122,7 @@ namespace sqsgen::core {
           }
         }
 
-    return core::structure<T>(structure.lattice * scale, supercell_coords, supercell_species,
+    return core::structure<T>(scale * structure.lattice, supercell_coords, supercell_species,
                               structure.pbc);
   }
 

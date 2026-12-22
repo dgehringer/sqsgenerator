@@ -174,17 +174,22 @@ namespace sqsgen::optimization {
       std::visit(
           helpers::overloaded{
               [&](const configuration::sro_objective<T, Mode>& sro) {
+                // linear mixing folds (1 - lambda) / lambda into the per-term weight; every other
+                // case (tie-breaker, single term, energy) normalizes each term on its own (1 / W)
+                const bool linear = sro.mixing.has_value()
+                                    && sro.mixing->mode == configuration::sro_mixing_mode::linear;
+                const T lambda = linear ? sro.mixing->lambda.value_or(T{0}) : T{0};
                 if (pairs && sro.pairs.has_value()) {
                   const auto& weights = select<Mode>(sro.pairs->weights, index);
                   const auto& targets = select<Mode>(sro.pairs->targets, index);
-                  const T scale = (T{1} - sro.lambda) / sum_values(weights);  // (1 - lambda) / W
+                  const T scale = (linear ? T{1} - lambda : T{1}) / sum_values(weights);
                   lattice.pairs = make_sro_pair_data<T>(structure, radii, weights, targets,
                                                         lattice.species, atol, rtol, scale);
                 }
                 if (triplets && sro.triplets.has_value()) {
                   const auto& weights = select<Mode>(sro.triplets->weights, index);
                   const auto& targets = select<Mode>(sro.triplets->targets, index);
-                  const T scale = sro.lambda / sum_values(weights);  // lambda / W
+                  const T scale = (linear ? lambda : T{1}) / sum_values(weights);
                   lattice.triplets = make_sro_triplet_data<T>(structure, radii, weights, targets,
                                                               lattice.species, atol, rtol, scale);
                 }
@@ -215,6 +220,10 @@ namespace sqsgen::optimization {
     data.objective = std::holds_alternative<configuration::sro_objective<T, Mode>>(config.objective)
                          ? objective_kind::sro
                          : objective_kind::energy;
+    if (const auto* sro = std::get_if<configuration::sro_objective<T, Mode>>(&config.objective);
+        sro && sro->mixing.has_value()
+        && sro->mixing->mode == configuration::sro_mixing_mode::tie_breaker)
+      data.mixing = objective_mixing::tie_breaker;
 
     if constexpr (Mode == sublattice_mode::interact) {
       const core::structure<T> applied
