@@ -9,6 +9,7 @@
 #ifndef SQSGEN_IMPL_OPTIMIZATION_RESULT_SET_IMPL_HPP
 #define SQSGEN_IMPL_OPTIMIZATION_RESULT_SET_IMPL_HPP
 
+#include <cassert>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -82,21 +83,35 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
-  result_structure_t<T, Mode> sqs_result_set<T, Mode>::structure(
-      const sqs_result<T, Mode>& r) const {
+  core::structure<T> sqs_result_set<T, Mode>::structure(const sqs_result<T, Mode>& r) const {
     if constexpr (Mode == sublattice_mode::interact) {
       const core::structure<T> applied
           = configuration_.structure.make_structure().apply_composition(configuration_.composition);
       return core::structure<T>{applied.lattice, applied.frac_coords, r.configuration, applied.pbc};
     } else {
+      const core::structure<T> base = configuration_.structure.make_structure();
+      configuration_t species = base.species;
+      const auto& composition = configuration_.composition;
+      for (std::size_t s = 0; s < composition.size(); ++s) {
+        std::size_t k = 0;
+        for (const auto site : composition[s].sites)
+          species[static_cast<std::size_t>(site)] = r.configuration[s][k++];
+      }
+      return core::structure<T>{base.lattice, base.frac_coords, species, base.pbc};
+    }
+  }
+
+  template <class T, sublattice_mode Mode>
+  core::structure<T> sqs_result_set<T, Mode>::structure(const sqs_result<T, Mode>& r,
+                                                        std::size_t index) const {
+    if constexpr (Mode == sublattice_mode::interact) {
+      assert(index == 0);
+      return structure(r);
+    } else {
       const std::vector<core::structure<T>> subs
           = configuration_.structure.template for_mode<Mode>(configuration_.composition);
-      std::vector<core::structure<T>> out;
-      out.reserve(subs.size());
-      for (std::size_t i = 0; i < subs.size(); ++i)
-        out.push_back(core::structure<T>{subs[i].lattice, subs[i].frac_coords, r.configuration[i],
-                                         subs[i].pbc});
-      return out;
+      const core::structure<T>& sub = subs[index];
+      return core::structure<T>{sub.lattice, sub.frac_coords, r.configuration[index], sub.pbc};
     }
   }
 
