@@ -7,43 +7,53 @@ on:
   push:
     branches:
       - main
-
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: write
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  VCPKG_FEATURE_FLAGS: "-manifests"
+  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
 
 jobs:
   build_wheels:
+    name: wheels (${{ matrix.os }})
+    if: >
+      github.event_name == 'release' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && startsWith(github.head_ref, 'wheels-'))
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ windows-latest, macos-15, ubuntu-latest, ubuntu-22.04-arm ]
+        os:
+          - ubuntu-latest        # manylinux + musllinux x86_64
+          - ubuntu-24.04-arm     # manylinux + musllinux aarch64
+          - windows-latest       # win_amd64
+          - windows-11-arm       # win_arm64
+          - macos-15-intel       # macosx_x86_64
+          - macos-15             # macosx_arm64
 
     steps:
-
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - uses: friendlyanon/setup-vcpkg@v1
-        if: ${{ runner.os != 'Linux' }}
+      - name: Export GitHub Actions cache credentials for vcpkg (x-gha)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
 
       - uses: pypa/cibuildwheel@v4.2
         with:
-          package-dir: ./python
+          package-dir: ./py
           output-dir: wheelhouse
-        env:
-          CIBW_ARCHS_WINDOWS: "AMD64"
-          CIBW_BUILD_FRONTEND: "build"
-          CIBW_BEFORE_ALL_LINUX: |
-            dnf -y install curl zip unzip tar git
-            ./vcpkg/bootstrap-vcpkg.sh
-          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_34
-          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_34
 
       - name: Upload wheels
         uses: actions/upload-artifact@v7
@@ -51,18 +61,13 @@ jobs:
           name: cibw-wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
 
-
   upload_all:
-    name: Upload if release
+    name: Upload to PyPI if release
     needs: [ build_wheels ]
     runs-on: ubuntu-latest
     if: github.event_name == 'release' && github.event.action == 'published'
 
     steps:
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-
       - uses: actions/download-artifact@v8
         with:
           pattern: cibw-*

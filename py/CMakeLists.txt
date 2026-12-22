@@ -16,7 +16,21 @@ find_package(unordered_dense CONFIG REQUIRED)
 find_package(boost_multiprecision CONFIG REQUIRED)
 
 find_package(Python 3.12 REQUIRED
-        COMPONENTS Interpreter Development.Module Development.SABIModule)
+        COMPONENTS Interpreter Development.Module)
+
+# The limited API (stable ABI) does not exist on free-threaded interpreters. Only request
+# the SABI component and build a stable-ABI module on the regular (GIL) build; on a
+# free-threaded build we emit a version-specific module (nanobind drops STABLE_ABI to match).
+execute_process(
+        COMMAND "${Python_EXECUTABLE}" -c
+                "import sysconfig; print(1 if sysconfig.get_config_var('Py_GIL_DISABLED') else 0)"
+        OUTPUT_VARIABLE SQSGEN_FREE_THREADED OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY)
+set(SQSGEN_STABLE_ABI "")
+if (NOT SQSGEN_FREE_THREADED STREQUAL "1")
+  find_package(Python 3.12 REQUIRED COMPONENTS Development.SABIModule)
+  set(SQSGEN_STABLE_ABI STABLE_ABI)
+endif ()
 
 execute_process(
         COMMAND "${Python_EXECUTABLE}" -c "import nanobind; print(nanobind.cmake_dir())"
@@ -24,7 +38,7 @@ execute_process(
         COMMAND_ERROR_IS_FATAL ANY)
 find_package(nanobind CONFIG REQUIRED)
 
-nanobind_add_module(_core STABLE_ABI NB_STATIC "${CMAKE_SOURCE_DIR}/../src/python.cpp")
+nanobind_add_module(_core ${SQSGEN_STABLE_ABI} NB_STATIC "${CMAKE_SOURCE_DIR}/../src/python.cpp")
 target_include_directories(_core PRIVATE "${CMAKE_SOURCE_DIR}/../include")
 target_link_libraries(_core PRIVATE
         Eigen3::Eigen

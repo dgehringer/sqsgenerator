@@ -1,4 +1,5 @@
-name: python-ci
+name: python
+
 on:
   pull_request:
     branches:
@@ -9,56 +10,51 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
 
 jobs:
   build:
+    name: build & test (${{ matrix.os }})
+    if: >
+      startsWith(github.head_ref, 'python-') ||
+      !(startsWith(github.head_ref, 'native-') ||
+        startsWith(github.head_ref, 'wasm-') ||
+        startsWith(github.head_ref, 'wheels-'))
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest, macos-15 ]
-        python-version: ["3.12"]
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-15
 
     steps:
-
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Cache vcpkg binaries
-        id: cache-vcpkg
-        uses: actions/cache@v6
+      - name: Export GitHub Actions cache credentials for vcpkg (x-gha)
+        uses: actions/github-script@v7
         with:
-          path: |
-            ${{ github.workspace }}/vcpkg/buildtrees
-            ${{ github.workspace }}/vcpkg/packages
-            ${{ github.workspace }}/vcpkg/downloads
-            ${{ github.workspace }}/vcpkg/installed
-            ${{ github.workspace }}/vcpkg/.cache
-          key: vcpkg-${{ runner.os }}-${{ github.workflow }}-${{ hashFiles('**/vcpkg.json') }}
-          restore-keys: |
-            vcpkg-${{ runner.os }}-${{ github.workflow }}-
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
 
-      - uses: lukka/run-vcpkg@v11
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+      - uses: pypa/cibuildwheel@v4.2
         with:
-          python-version: ${{ matrix.python-version }}
+          package-dir: ./py
+          output-dir: wheelhouse
+        env:
+          # Only the abi3 wheel, manylinux only, no free-threaded wheels -- just enough to
+          # prove the extension builds and the tests pass on each OS family.
+          CIBW_BUILD: "cp312-*"
+          CIBW_SKIP: "*musllinux*"
+          CIBW_ENABLE: ""
 
-      - name: Build package
-        run:  pip install ./python -v
-
-      - name: Compile & install test dependencies
-        run: |
-          pip install pip-tools
-          pip-compile --extra=test -o requirements-test.txt ./python/pyproject.toml
-          pip install -r requirements-test.txt
-
-      - name: Run unit tests
-        run: pytest ./python -vv --import-mode=importlib --junitxml=junit/test-results-${{ matrix.python-version }}-${{ matrix.os }}.xml
-
-      - name: Upload pytest test results
+      - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
-          name: pytest-results-${{ matrix.python-version }}-${{ matrix.os }}
-          path: junit/test-results-${{ matrix.python-version }}-${{ matrix.os }}.xml
+          name: python-wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl

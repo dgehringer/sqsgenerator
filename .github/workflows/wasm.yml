@@ -1,4 +1,4 @@
-name: wasm-ci
+name: wasm
 
 on:
   push:
@@ -19,6 +19,14 @@ env:
 
 jobs:
   build:
+    # Always run on push; on a PR, run unless the branch targets a different workflow
+    # (native-*, python-*, wheels-*). A wasm-* branch runs only this workflow.
+    if: >
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'wasm-') ||
+      !(startsWith(github.head_ref, 'native-') ||
+        startsWith(github.head_ref, 'python-') ||
+        startsWith(github.head_ref, 'wheels-'))
     runs-on: ubuntu-latest
 
     steps:

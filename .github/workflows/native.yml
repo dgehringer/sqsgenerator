@@ -1,4 +1,4 @@
-name: native-ci
+name: native
 
 on:
   push:
@@ -16,6 +16,12 @@ env:
 
 jobs:
   build:
+    if: >
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'native-') ||
+      !(startsWith(github.head_ref, 'python-') ||
+        startsWith(github.head_ref, 'wasm-') ||
+        startsWith(github.head_ref, 'wheels-'))
     runs-on: ubuntu-latest
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg/.cache
