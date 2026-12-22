@@ -29,7 +29,7 @@ jobs:
       - name: Install OpenMPI and Ninja
         run: |
           sudo apt-get update
-          sudo apt-get install -y openmpi-bin libopenmpi-dev ninja-build
+          sudo apt-get install -y --no-install-recommends openmpi-bin libopenmpi-dev ninja-build
 
       - uses: actions/checkout@v7
         with:

@@ -60,7 +60,7 @@ jobs:
           # Only the abi3 wheel, manylinux only, no free-threaded wheels -- just enough to
           # prove the extension builds and the tests pass on each OS family.
           CIBW_BUILD: "cp312-*"
-          CIBW_SKIP: "*musllinux*"
+          CIBW_SKIP: "*musllinux* *-win32"
           CIBW_ENABLE: ""
           CIBW_CONTAINER_ENGINE: "docker; create_args: --volume=${{ env.VCPKG_DEFAULT_BINARY_CACHE }}:${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
