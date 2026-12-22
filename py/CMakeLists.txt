@@ -18,16 +18,18 @@ find_package(boost_multiprecision CONFIG REQUIRED)
 find_package(Python 3.12 REQUIRED
         COMPONENTS Interpreter Development.Module)
 
-# The limited API (stable ABI) does not exist on free-threaded interpreters. Only request
-# the SABI component and build a stable-ABI module on the regular (GIL) build; on a
-# free-threaded build we emit a version-specific module (nanobind drops STABLE_ABI to match).
+# The limited API (stable ABI) exists only on the regular CPython (GIL) build.
+# Free-threaded  CPython has no stable ABI yet.
+# PyPy has no limited API at all
+# emit version-specific module (nanobind drops STABLE_ABI to match) and must not request the SABI
+# component -- find_package(Development.SABIModule) fails on those interpreters.
 execute_process(
         COMMAND "${Python_EXECUTABLE}" -c
-                "import sysconfig; print(1 if sysconfig.get_config_var('Py_GIL_DISABLED') else 0)"
-        OUTPUT_VARIABLE SQSGEN_FREE_THREADED OUTPUT_STRIP_TRAILING_WHITESPACE
+                "import sys, sysconfig; print(1 if (sysconfig.get_config_var('Py_GIL_DISABLED') or sys.implementation.name == 'pypy') else 0)"
+        OUTPUT_VARIABLE SQSGEN_NO_STABLE_ABI OUTPUT_STRIP_TRAILING_WHITESPACE
         COMMAND_ERROR_IS_FATAL ANY)
 set(SQSGEN_STABLE_ABI "")
-if (NOT SQSGEN_FREE_THREADED STREQUAL "1")
+if (NOT SQSGEN_NO_STABLE_ABI STREQUAL "1")
   find_package(Python 3.12 REQUIRED COMPONENTS Development.SABIModule)
   set(SQSGEN_STABLE_ABI STABLE_ABI)
 endif ()
