@@ -60,8 +60,8 @@ namespace sqsgen::configuration {
 
   namespace detail {
     struct configuration_input_meta {
-      std::optional<prec> prec;
-      std::optional<sublattice_mode> sublattice_mode;
+      std::optional<sqsgen::prec> prec;
+      std::optional<sqsgen::sublattice_mode> sublattice_mode;
     };
 
     inline configuration_error to_configuration_error(io::parser_error error) {
