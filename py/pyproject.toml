@@ -97,6 +97,7 @@ before-all = [
 ]
 
 [tool.cibuildwheel.macos]
+archs = ["universal2"]
 environment = { MACOSX_DEPLOYMENT_TARGET = "14.0" }
 
 # musl (and only musl) must use the system cmake/ninja for the package install step too.
