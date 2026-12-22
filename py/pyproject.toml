@@ -60,11 +60,6 @@ cmake.args = [
 if.abi-flags = "t"
 wheel.py-api = ""
 
-# PyPy has no limited API either, so clear py-api to emit a version-specific pp wheel tag.
-[[tool.scikit-build.overrides]]
-if.implementation-name = "pypy"
-wheel.py-api = ""
-
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"
 input = "../vcpkg.json"
@@ -76,19 +71,15 @@ result = "{major}.{minor}.{patch}"
 [tool.cibuildwheel]
 # 1.) One abi3 wheel (cp312) serves every regular CPython >= 3.12, now and future.
 # 2.) Free-threaded interpreters have no stable ABI, so they get version-specific wheels (cp314t).
-# 3.) PyPy# has no limited API, so it also gets version-specific wheels
-# 4.) 3.12 is floor, only pp312 and newer are built
 
-build = ["cp312-*", "cp314t-*", "pp312-*"]
+build = ["cp312-*", "cp314t-*"]
 skip = "*-win32"
-enable = ["pypy"]
 build-frontend = "build"
 test-extras = ["test"]
 
 test-command = "pytest {package}/tests"
 
-
-test-skip = "*t-* pp*"
+test-skip = "*t-*"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
