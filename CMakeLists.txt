@@ -59,18 +59,6 @@ if (BUILD_WASM)
           glaze::glaze
           unordered_dense::unordered_dense
   )
-else ()
-  message("Building native modules")
-  add_executable(parse
-    cli/parse.cpp
-  )
-  target_link_libraries(parse PRIVATE
-          Eigen3::Eigen
-          Boost::multiprecision
-          glaze::glaze
-          unordered_dense::unordered_dense
-  )
-  target_compile_options(parse PRIVATE -Wall -Wextra)
 endif ()
 
 if (BUILD_CLI)
