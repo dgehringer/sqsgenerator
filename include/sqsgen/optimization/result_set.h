@@ -37,9 +37,6 @@ namespace sqsgen::optimization {
   namespace configuration = sqsgen::configuration;
   namespace core = sqsgen::core;
 
-  template <class T, sublattice_mode Mode> using result_structure_t
-      = sublattice_mode_nesting<core::structure<T>, Mode>;
-
   template <class T, sublattice_mode Mode> class sqs_result_set {
   public:
     sqs_result_set(configuration::configuration_input<T, Mode> input,
@@ -72,13 +69,22 @@ namespace sqsgen::optimization {
     const sqs_result<T, Mode>& best() const;
 
     /**
-     * @brief The structure(s) of one result.
+     * @brief The full combined structure of one result: all sublattices merged into the base cell.
      *
-     * The result's species are in input-site order, so they drop straight onto the base structure
-     * the run used: interact -> make_structure().apply_composition(...); split -> one structure per
-     * sublattice. @p r must belong to this set.
+     * The result's species are in input-site order and drop onto the base structure the run used.
+     * In interact mode this is make_structure().apply_composition(...); in split mode each
+     * sublattice's optimized species are scattered back to their sites, and any site owned by no
+     * sublattice keeps its base species. @p r must belong to this set.
      */
-    result_structure_t<T, Mode> structure(const sqs_result<T, Mode>& r) const;
+    core::structure<T> structure(const sqs_result<T, Mode>& r) const;
+
+    /**
+     * @brief The structure of a single sublattice of one result (0-based @p index).
+     *
+     * Interact mode has one sublattice (@p index must be 0); split mode has composition().size().
+     * @p r must belong to this set; @p index must be in range (no bounds check).
+     */
+    core::structure<T> structure(const sqs_result<T, Mode>& r, std::size_t index) const;
 
   private:
     configuration::configuration_input<T, Mode> input_;
