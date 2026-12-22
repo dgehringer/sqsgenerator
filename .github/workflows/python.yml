@@ -10,7 +10,7 @@ permissions:
 
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 
 jobs:
   build:
@@ -34,13 +34,23 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Export GitHub Actions cache credentials for vcpkg (x-gha)
-        uses: actions/github-script@v7
+      - name: Resolve vcpkg commit
+        id: vcpkg
+        shell: bash
+        run: echo "sha=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v6
         with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-python-${{ matrix.os }}-${{ steps.vcpkg.outputs.sha }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-python-${{ matrix.os }}-${{ steps.vcpkg.outputs.sha }}-
+            vcpkg-python-${{ matrix.os }}-
+
+      - name: Create vcpkg cache dir
+        shell: bash
+        run: mkdir -p "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
       - uses: pypa/cibuildwheel@v4.2
         with:
@@ -52,6 +62,7 @@ jobs:
           CIBW_BUILD: "cp312-*"
           CIBW_SKIP: "*musllinux*"
           CIBW_ENABLE: ""
+          CIBW_CONTAINER_ENGINE: "docker; create_args: --volume=${{ env.VCPKG_DEFAULT_BINARY_CACHE }}:${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
       - name: Upload wheels
         uses: actions/upload-artifact@v7
