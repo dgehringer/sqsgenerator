@@ -531,7 +531,18 @@ namespace {
                        return nb::make_tuple(key.primary, key.secondary);
                      })
         .def_prop_ro("species", [](const ref_t& r) { return r.get().configuration; })
-        .def("structure", [](const ref_t& r) { return r.set->structure(r.get()); })
+        .def(
+            "structure",
+            [](const ref_t& r, std::optional<std::size_t> index) {
+              const auto& res = r.get();
+              if (!index) return r.set->structure(res);
+              const std::size_t n = Mode == sublattice_mode::interact
+                                        ? std::size_t{1}
+                                        : r.set->configuration().composition.size();
+              if (index.value() >= n) throw nb::index_error();
+              return r.set->structure(res, index.value());
+            },
+            "index"_a = nb::none())
         .def(
             "sro",
             [](const ref_t& r) -> nb::object {
