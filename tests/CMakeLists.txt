@@ -37,3 +37,8 @@ sqsgen_add_test(test_configuration test_configuration.cpp)
 add_custom_command(TARGET test_configuration POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
         ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:test_configuration>/assets)
+
+sqsgen_add_test(test_result_set test_result_set.cpp)
+add_custom_command(TARGET test_result_set POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:test_result_set>/assets)
