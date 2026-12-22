@@ -97,10 +97,7 @@ musllinux-x86_64-image = "musllinux_1_2"
 musllinux-aarch64-image = "musllinux_1_2"
 
 environment-pass = [
-    "VCPKG_BINARY_SOURCES",
-    "ACTIONS_CACHE_URL",
-    "ACTIONS_RESULTS_URL",
-    "ACTIONS_RUNTIME_TOKEN",
+    "VCPKG_DEFAULT_BINARY_CACHE",
 ]
 
 before-all = [
