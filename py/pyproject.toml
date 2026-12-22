@@ -75,12 +75,12 @@ result = "{major}.{minor}.{patch}"
 
 [tool.cibuildwheel]
 # 1.) One abi3 wheel (cp312) serves every regular CPython >= 3.12, now and future.
-# 2.) Free-threaded interpreters have no stable ABI, so they get version-specific wheels (cp313t, cp314t).
+# 2.) Free-threaded interpreters have no stable ABI, so they get version-specific wheels (cp314t).
 # 3.) PyPy# has no limited API, so it also gets version-specific wheels
 # 4.) 3.12 is floor, only pp312 and newer are built
 
-build = ["cp312-*", "cp313t-*", "cp314t-*", "pp312-*"]
-enable = ["cpython-freethreading", "pypy"]
+build = ["cp312-*", "cp314t-*", "pp312-*"]
+enable = ["pypy"]
 build-frontend = "build"
 test-extras = ["test"]
 
