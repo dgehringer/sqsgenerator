@@ -80,6 +80,7 @@ result = "{major}.{minor}.{patch}"
 # 4.) 3.12 is floor, only pp312 and newer are built
 
 build = ["cp312-*", "cp314t-*", "pp312-*"]
+skip = "*-win32"
 enable = ["pypy"]
 build-frontend = "build"
 test-extras = ["test"]
@@ -106,6 +107,9 @@ before-all = [
     "if command -v apk >/dev/null 2>&1; then apk add --no-cache build-base cmake samurai curl zip unzip tar git bash; elif command -v dnf >/dev/null 2>&1; then dnf -y install curl zip unzip tar git; elif command -v yum >/dev/null 2>&1; then yum -y install curl zip unzip tar git; fi",
     "if command -v apk >/dev/null 2>&1; then export VCPKG_FORCE_SYSTEM_BINARIES=1; fi; bash ./vcpkg/bootstrap-vcpkg.sh",
 ]
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "14.0" }
 
 # musl (and only musl) must use the system cmake/ninja for the package install step too.
 [[tool.cibuildwheel.overrides]]
