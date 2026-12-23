@@ -59,9 +59,6 @@ namespace sqsgen::optimization {
     std::optional<triplet_data<T>> triplets;  // nullopt: no triplets
   };
 
-  // how the pair and triplet objectives combine into a result's ranking key:
-  //   aggregate   - one scalar (energy, or SRO linear with lambda folded into the weights)
-  //   tie_breaker - lexicographic (pairs, then triplets); triplets counted lazily past the gate
   enum class objective_mixing { aggregate, tie_breaker };
 
   template <class T> struct kernel_data {
