@@ -20,10 +20,9 @@ namespace sqsgen::optimization {
 
   namespace core = sqsgen::core;
 
-  template <class T> kernel_scratch make_scratch(const kernel_data<T>& data) {
-    kernel_scratch scratch;
-    scratch.lattices.reserve(data.lattices.size());
-    for (const lattice_data<T>& lattice : data.lattices) {
+  template <class T, sublattice_mode Mode>
+  kernel_scratch<Mode> make_scratch(const kernel_data<T, Mode>& data) {
+    const auto build = [](const lattice_data<T>& lattice) {
       lattice_scratch ls;
       ls.configuration = lattice.species_packed;    // current = initial configuration
       ls.generators.resize(lattice.ranges.size());  // one generator per shuffled range
@@ -38,7 +37,16 @@ namespace sqsgen::optimization {
                                                       a.dimension(2), a.dimension(3));
         ls.triplet_counts.setZero();
       }
-      scratch.lattices.push_back(std::move(ls));
+      return ls;
+    };
+
+    kernel_scratch<Mode> scratch;
+    if constexpr (Mode == sublattice_mode::interact) {
+      scratch.lattices = build(data.lattices);
+    } else {
+      scratch.lattices.reserve(data.lattices.size());
+      for (const lattice_data<T>& lattice : data.lattices)
+        scratch.lattices.push_back(build(lattice));
     }
     return scratch;
   }

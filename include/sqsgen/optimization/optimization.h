@@ -92,16 +92,17 @@ namespace sqsgen::optimization {
                                               const core::triplet_class_mapping_t& classes);
 
   // side effects of a hit (objective <= gate): store the result, lower the gate
-  template <class S, class T>
-  concept hit_sink = requires(S& sink, objective_key<T> key, const kernel_scratch& scratch) {
+  template <class S, class T, sublattice_mode Mode>
+  concept hit_sink = requires(S& sink, objective_key<T> key, const kernel_scratch<Mode>& scratch) {
     { sink(key, scratch) };
   };
 
   // satisfies the kernel concept of work_source.h: run(package, thread) -> report
-  template <class T, iteration_mode I, hit_sink<T> Sink> struct optimization_kernel {
-    const kernel_data<T>& data;
-    std::vector<kernel_scratch>& scratch;  // working memory for each thread
-    std::atomic<T>& gate;                  // worst objective that is still kept
+  template <class T, iteration_mode I, sublattice_mode Mode, hit_sink<T, Mode> Sink>
+  struct optimization_kernel {
+    const kernel_data<T, Mode>& data;
+    std::vector<kernel_scratch<Mode>>& scratch;  // working memory for each thread
+    std::atomic<T>& gate;                        // worst objective that is still kept
     Sink& on_hit;
     std::stop_token stop;  // signal or user stop
 
@@ -118,7 +119,8 @@ namespace sqsgen::optimization {
   // result of the configuration currently in `scratch` (counts must be up to date);
   // configurations stay packed and in layout order until finalize_results
   template <class T, sublattice_mode Mode>
-  sqs_result<T, Mode> make_result(const kernel_data<T>& data, const kernel_scratch& scratch);
+  sqs_result<T, Mode> make_result(const kernel_data<T, Mode>& data,
+                                  const kernel_scratch<Mode>& scratch);
 
   // packed configuration in layout order -> atomic numbers in input site order
   configuration_t to_input_order(const configuration_t& packed, const std::vector<site_t>& order,
@@ -129,15 +131,16 @@ namespace sqsgen::optimization {
 
   // applies to_input_order to every stored configuration
   template <class T, sublattice_mode Mode>
-  result_snapshot<T, Mode> finalize_results(const kernel_data<T>& data,
+  result_snapshot<T, Mode> finalize_results(const kernel_data<T, Mode>& data,
                                             result_snapshot<T, Mode>&& snapshot);
 
   // sum of iterations and hits; seconds = the longest-running thread
-  statistics merge_statistics(const std::vector<kernel_scratch>& scratch);
+  template <sublattice_mode Mode>
+  statistics merge_statistics(const std::vector<kernel_scratch<Mode>>& scratch);
 
   // iterations: config.iterations (random) or the number of arrangements (systematic)
-  template <class T, iteration_mode I>
-  std::uint64_t total_iterations(const kernel_data<T>& data,
+  template <class T, iteration_mode I, sublattice_mode Mode>
+  std::uint64_t total_iterations(const kernel_data<T, Mode>& data,
                                  configuration::iterations_t iterations);
 
   template <class T, sublattice_mode Mode> struct optimization_output {

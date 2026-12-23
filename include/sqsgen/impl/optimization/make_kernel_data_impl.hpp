@@ -211,11 +211,11 @@ namespace sqsgen::optimization {
   }  // namespace detail
 
   template <class T, sublattice_mode Mode>
-  kernel_data<T> make_kernel_data(const configuration::configuration<T, Mode>& config) {
+  kernel_data<T, Mode> make_kernel_data(const configuration::configuration<T, Mode>& config) {
     const T atol = config.atol;
     const T rtol = config.rtol;
 
-    kernel_data<T> data;
+    kernel_data<T, Mode> data;
     data.block_size = config.chunk_size;
     data.objective = std::holds_alternative<configuration::sro_objective<T, Mode>>(config.objective)
                          ? objective_kind::sro
@@ -244,7 +244,7 @@ namespace sqsgen::optimization {
       lattice.seeds.reserve(config.seed.size());
       for (std::size_t r = 0; r < config.seed.size(); ++r)
         lattice.seeds.push_back(detail::resolve_seed(config.seed, r));
-      data.lattices.push_back(std::move(lattice));
+      data.lattices = std::move(lattice);
     } else {
       // one lattice per sublattice; each sublattice is shuffled as a single range
       const std::vector<core::structure<T>> structures

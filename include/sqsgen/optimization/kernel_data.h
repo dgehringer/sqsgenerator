@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "sqsgen/optimization/objective.h"
@@ -61,10 +62,10 @@ namespace sqsgen::optimization {
 
   enum class objective_mixing { aggregate, tie_breaker };
 
-  template <class T> struct kernel_data {
-    std::vector<lattice_data<T>> lattices;  // interact: 1, split: one per sublattice
-    std::uint64_t block_size;               // random: reseed every block_size iterations
-    objective_kind objective;               // sro or energy
+  template <class T, sublattice_mode Mode> struct kernel_data {
+    sublattice_mode_nesting<lattice_data<T>, Mode> lattices;
+    std::uint64_t block_size;  // random: reseed every block_size iterations
+    objective_kind objective;  // sro or energy
     objective_mixing mixing{objective_mixing::aggregate};
   };
 
@@ -76,19 +77,32 @@ namespace sqsgen::optimization {
 
   // what one thread writes for one lattice; allocated once, reused every iteration
   struct lattice_scratch {
-    configuration_t configuration;             // current configuration
+    configuration_t configuration;
     std::vector<rng> generators;               // one per range
     pair_tensor_t<count_t> pair_counts;        // N(shell, xi, eta), unsymmetrized
     triplet_tensor_t<count_t> triplet_counts;  // N(class, xi, eta, zeta), unsymmetrized
   };
 
-  struct kernel_scratch {
-    std::vector<lattice_scratch> lattices;  // same order as kernel_data::lattices
+  template <sublattice_mode Mode> struct kernel_scratch {
+    sublattice_mode_nesting<lattice_scratch, Mode> lattices;
     statistics stats;
   };
 
+  // Uniform view over the per-lattice storage of kernel_data / kernel_scratch: one element in
+  // interact mode (the single lattice), all of them in split mode. Lets the kernel iterate without
+  // branching on the sublattice mode.
+  template <class L> std::span<L> lattice_span(std::vector<L>& v) { return std::span<L>(v); }
+  template <class L> std::span<const L> lattice_span(const std::vector<L>& v) {
+    return std::span<const L>(v);
+  }
+  template <class L> std::span<L> lattice_span(L& one) { return std::span<L>(&one, 1); }
+  template <class L> std::span<const L> lattice_span(const L& one) {
+    return std::span<const L>(&one, 1);
+  }
+
   // allocates every buffer with the shapes of `data`
-  template <class T> kernel_scratch make_scratch(const kernel_data<T>& data);
+  template <class T, sublattice_mode Mode>
+  kernel_scratch<Mode> make_scratch(const kernel_data<T, Mode>& data);
 
   // sro: omega = scale * weights,  A = omega (target - 1),  B = omega f,  s = 1 (0 if omega = 0)
   // scale = 1 / W (per-term normalization)

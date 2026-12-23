@@ -106,9 +106,11 @@ namespace sqsgen::optimization {
     return beta;
   }
 
-  template <class T, iteration_mode I, hit_sink<T> Sink>
-  report optimization_kernel<T, I, Sink>::run(const package& p, std::size_t thread) {
-    kernel_scratch& t = scratch[thread];
+  template <class T, iteration_mode I, sublattice_mode Mode, hit_sink<T, Mode> Sink>
+  report optimization_kernel<T, I, Mode, Sink>::run(const package& p, std::size_t thread) {
+    kernel_scratch<Mode>& t = scratch[thread];
+    const auto lattices = lattice_span(data.lattices);
+    const auto scratch_lattices = lattice_span(t.lattices);
     const auto start_time = std::chrono::steady_clock::now();
     if constexpr (I == iteration_mode::random) assert(p.start % data.block_size == 0);
 
@@ -124,9 +126,9 @@ namespace sqsgen::optimization {
       // pairs here (the gate decides whether the triplets are worth counting); every other mode
       // counts both and already has its full objective.
       T primary{0};
-      for (std::size_t k = 0; k < data.lattices.size(); ++k) {
-        const lattice_data<T>& lattice = data.lattices[k];
-        lattice_scratch& s = t.lattices[k];
+      for (std::size_t k = 0; k < lattices.size(); ++k) {
+        const lattice_data<T>& lattice = lattices[k];
+        lattice_scratch& s = scratch_lattices[k];
         if (fresh) begin_iteration<T, I>(lattice, s, i, data.block_size);
         // systematic: the first configuration of a package is the unranked one itself
         if (I == iteration_mode::random || !fresh) advance<T, I>(lattice, s);
@@ -146,9 +148,9 @@ namespace sqsgen::optimization {
       objective_key<T> key{primary, T{0}};
       if (lazy && passed) {
         T secondary{0};
-        for (std::size_t k = 0; k < data.lattices.size(); ++k) {
-          const lattice_data<T>& lattice = data.lattices[k];
-          lattice_scratch& s = t.lattices[k];
+        for (std::size_t k = 0; k < lattices.size(); ++k) {
+          const lattice_data<T>& lattice = lattices[k];
+          lattice_scratch& s = scratch_lattices[k];
           count_triplets(s.triplet_counts, lattice.triplets->triplets, s.configuration);
           secondary += compute_triplet_sro_objective<T>(s.triplet_counts, lattice.triplets->terms,
                                                         lattice.triplets->classes);
@@ -187,15 +189,18 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
-  sqs_result<T, Mode> make_result(const kernel_data<T>& data, const kernel_scratch& scratch) {
+  sqs_result<T, Mode> make_result(const kernel_data<T, Mode>& data,
+                                  const kernel_scratch<Mode>& scratch) {
     std::vector<configuration_t> configurations;
     std::vector<T> pair_objectives, triplet_objectives;
     std::vector<pair_sro_t<T>> pair_sro;
     std::vector<triplet_sro_t<T>> triplet_sro;
 
-    for (std::size_t k = 0; k < data.lattices.size(); ++k) {
-      const lattice_data<T>& lattice = data.lattices[k];
-      const lattice_scratch& s = scratch.lattices[k];
+    const auto lattices = lattice_span(data.lattices);
+    const auto scratch_lattices = lattice_span(scratch.lattices);
+    for (std::size_t k = 0; k < lattices.size(); ++k) {
+      const lattice_data<T>& lattice = lattices[k];
+      const lattice_scratch& s = scratch_lattices[k];
       configurations.push_back(s.configuration);
 
       const order_objectives<T> o = evaluate_lattice(lattice, s, data.objective);
@@ -238,12 +243,12 @@ namespace sqsgen::optimization {
   }
 
   template <class T, sublattice_mode Mode>
-  result_snapshot<T, Mode> finalize_results(const kernel_data<T>& data,
+  result_snapshot<T, Mode> finalize_results(const kernel_data<T, Mode>& data,
                                             result_snapshot<T, Mode>&& snapshot) {
     for (auto& [objective, results] : snapshot)
       for (auto& r : results) {
         if constexpr (Mode == sublattice_mode::interact) {
-          const auto& lattice = data.lattices.front();
+          const auto& lattice = data.lattices;
           r.configuration = to_input_order(r.configuration, lattice.order, lattice.species);
         } else {
           for (std::size_t k = 0; k < data.lattices.size(); ++k) {
@@ -255,9 +260,10 @@ namespace sqsgen::optimization {
     return std::move(snapshot);
   }
 
-  inline statistics merge_statistics(const std::vector<kernel_scratch>& scratch) {
+  template <sublattice_mode Mode>
+  statistics merge_statistics(const std::vector<kernel_scratch<Mode>>& scratch) {
     statistics out;
-    for (const kernel_scratch& t : scratch) {
+    for (const kernel_scratch<Mode>& t : scratch) {
       out.iterations += t.stats.iterations;
       out.hits += t.stats.hits;
       out.seconds = std::max(out.seconds, t.stats.seconds);
@@ -265,8 +271,8 @@ namespace sqsgen::optimization {
     return out;
   }
 
-  template <class T, iteration_mode I>
-  std::uint64_t total_iterations(const kernel_data<T>& data,
+  template <class T, iteration_mode I, sublattice_mode Mode>
+  std::uint64_t total_iterations(const kernel_data<T, Mode>& data,
                                  configuration::iterations_t iterations) {
     if constexpr (I == iteration_mode::random) {
       // nullopt: the user left the iteration count unset, fall back to the configured default
@@ -274,7 +280,7 @@ namespace sqsgen::optimization {
     } else {
       // systematic: one lattice, one range (checked during validation); the number of
       // arrangements fits into 64 bits (checked during validation as well)
-      const lattice_data<T>& lattice = data.lattices.front();
+      const lattice_data<T>& lattice = lattice_span(data.lattices).front();
       return static_cast<std::uint64_t>(
           num_permutations(view(lattice.species_packed, lattice.ranges.front())));
     }
@@ -297,9 +303,9 @@ namespace sqsgen::optimization {
   template <class T, sublattice_mode Mode, iteration_mode I>
   optimization_output<T, Mode> optimize(const configuration::configuration<T, Mode>& config,
                                         const run_context& context) {
-    const kernel_data<T> data = make_kernel_data(config);
+    const kernel_data<T, Mode> data = make_kernel_data(config);
 
-    std::vector<kernel_scratch> scratch;
+    std::vector<kernel_scratch<Mode>> scratch;
     scratch.reserve(context.num_threads);
     for (std::size_t t = 0; t < context.num_threads; ++t) scratch.push_back(make_scratch(data));
 
@@ -308,17 +314,18 @@ namespace sqsgen::optimization {
 
     // a hit: keep at most max_results_per_objective per objective, then lower the gate to the
     // worst objective among the `keep` best (infinity while fewer than `keep` are stored)
-    auto on_hit = [&](objective_key<T> key, const kernel_scratch& t) {
+    auto on_hit = [&](objective_key<T> key, const kernel_scratch<Mode>& t) {
       if (results.count_for_objective(key) >= config.max_results_per_objective) return;
       results.insert(key, make_result<T, Mode>(data, t));
       // the pair gate is the primary of the keep-th best; a worse-on-pairs config is pruned
       atomic_min(gate, results.nth_best_objective(config.keep).primary);
     };
 
-    optimization_kernel<T, I, decltype(on_hit)> kernel{data, scratch, gate, on_hit, context.stop};
+    optimization_kernel<T, I, Mode, decltype(on_hit)> kernel{data, scratch, gate, on_hit,
+                                                             context.stop};
 
     const scheduler_settings settings{
-        .total = total_iterations<T, I>(data, requested_iterations(config.iteration)),
+        .total = total_iterations<T, I, Mode>(data, requested_iterations(config.iteration)),
         .block_size = data.block_size,
         .num_consumers = context.num_threads + context.num_remote_consumers,
         .target_seconds = 1.0,

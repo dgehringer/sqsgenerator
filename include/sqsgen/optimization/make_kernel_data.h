@@ -18,7 +18,7 @@ namespace sqsgen::optimization {
   namespace configuration = sqsgen::configuration;
 
   template <class T, sublattice_mode Mode>
-  kernel_data<T> make_kernel_data(const configuration::configuration<T, Mode>& config);
+  kernel_data<T, Mode> make_kernel_data(const configuration::configuration<T, Mode>& config);
 
 }  // namespace sqsgen::optimization
 
