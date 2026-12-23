@@ -1,0 +1,79 @@
+name: web
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+  EM_VERSION: 4.0.11
+  EM_CACHE_FOLDER: emsdk-cache
+
+jobs:
+  bindings:
+    if: >
+      github.event_name != 'pull_request' ||
+      startsWith(github.head_ref, 'web-') ||
+      !(startsWith(github.head_ref, 'native-') ||
+        startsWith(github.head_ref, 'python-') ||
+        startsWith(github.head_ref, 'wheels-'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Resolve vcpkg commit
+        id: vcpkg
+        run: echo "sha=$(git -C vcpkg rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-web-${{ runner.os }}-${{ steps.vcpkg.outputs.sha }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-web-${{ runner.os }}-${{ steps.vcpkg.outputs.sha }}-
+            vcpkg-web-${{ runner.os }}-
+
+      - name: Bootstrap vcpkg
+        run: |
+          mkdir -p "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
+          ./vcpkg/bootstrap-vcpkg.sh
+
+      - name: Setup EMSDK cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.EM_CACHE_FOLDER }}
+          key: emsdk-${{ env.EM_VERSION }}-${{ runner.os }}
+
+      - name: Setup Emscripten toolchain
+        uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+          actions-cache-folder: ${{ env.EM_CACHE_FOLDER }}
+
+      - name: Configure and build the WASM bindings
+        run: |
+          cmake --preset wasm-debug
+          cmake --build build/wasm --target core
+
+      - name: Upload core bindings
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-core
+          path: build/wasm/core.*
