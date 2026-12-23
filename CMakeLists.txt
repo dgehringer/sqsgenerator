@@ -45,7 +45,7 @@ if (BUILD_WASM)
           -fvisibility=hidden)
   set_target_properties(core PROPERTIES
           SUFFIX ".mjs"
-          LINK_FLAGS "-O3 --bind --emit-tsd core.d.ts -pthread -sPROXY_TO_PTHREAD \
+          LINK_FLAGS "-O3 --bind --emit-tsd core.d.ts -pthread -fwasm-exceptions -sPROXY_TO_PTHREAD \
 -sEXPORT_ES6=1 -sMODULARIZE=1 -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=0 \
 -sENVIRONMENT=web,worker -sPTHREAD_POOL_SIZE_STRICT=0 -sEXPORT_NAME=core")
   target_link_libraries(core PRIVATE

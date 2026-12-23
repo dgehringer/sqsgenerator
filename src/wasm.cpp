@@ -39,6 +39,16 @@
 
 using namespace emscripten;
 
+namespace sqsgen::wasm {
+  struct set_meta_inner {
+    std::optional<prec> prec;
+    std::optional<sublattice_mode> sublattice_mode;
+  };
+  struct set_meta {
+    set_meta_inner configuration;
+  };
+}  // namespace sqsgen::wasm
+
 namespace {
 
   namespace core = sqsgen::core;
@@ -51,6 +61,7 @@ namespace {
   using sqsgen::prec;
   using sqsgen::sublattice_mode;
   using sqsgen::io::wire_format;
+  using sqsgen::wasm::set_meta;
 
   template <class DTO>
   concept all_write_formats
@@ -362,14 +373,6 @@ namespace {
     val msgpack() const { return val(typed_memory_view(msgpack_.size(), msgpack_.data())); }
 
     static sqs_result_set_handle from_string(const std::string& data, wire_format fmt);
-  };
-
-  struct set_meta_inner {
-    std::optional<prec> prec;
-    std::optional<sublattice_mode> sublattice_mode;
-  };
-  struct set_meta {
-    set_meta_inner configuration;
   };
 
   template <class T, sublattice_mode Mode>
