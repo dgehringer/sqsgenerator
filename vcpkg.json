@@ -19,6 +19,11 @@
       "dependencies": [
         "catch2"
       ]
+    },
+    "wasm": {
+      "description":
+          "WebAssembly (Emscripten) bindings; deps are header-only and already in the base set",
+      "dependencies": []
     }
   }
 }

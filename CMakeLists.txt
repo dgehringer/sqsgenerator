@@ -38,21 +38,17 @@ find_package(boost_multiprecision REQUIRED CONFIG)
 include_directories("${CMAKE_SOURCE_DIR}/include")
 
 if (BUILD_WASM)
-  message("Building WASM module")
-  add_executable(wasm
-    wasm/parser.cpp
-    src/configuration.cpp
-    src/configuration/misc.cpp
-    src/configuration/arrays.cpp
-    src/configuration/structure.cpp
-    src/configuration/composition.cpp
-    src/configuration/shell_radii.cpp
-    src/configuration/shell_weights.cpp
-  )
-  set_target_properties(wasm PROPERTIES
+  message(STATUS "Building WASM module (embind)")
+  add_executable(core src/wasm.cpp)
+  target_compile_options(core PRIVATE
+          -Os -pthread -matomics -mbulk-memory -fwasm-exceptions -fexperimental-library
+          -fvisibility=hidden)
+  set_target_properties(core PROPERTIES
           SUFFIX ".mjs"
-  )
-  target_link_libraries(wasm PRIVATE
+          LINK_FLAGS "-O3 --bind --emit-tsd core.d.ts -pthread -sPROXY_TO_PTHREAD \
+-sEXPORT_ES6=1 -sMODULARIZE=1 -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=0 \
+-sENVIRONMENT=web,worker -sPTHREAD_POOL_SIZE_STRICT=0 -sEXPORT_NAME=core")
+  target_link_libraries(core PRIVATE
           Eigen3::Eigen
           Boost::multiprecision
           embind
