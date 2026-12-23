@@ -18,7 +18,7 @@ jobs:
     if: >
       startsWith(github.head_ref, 'python-') ||
       !(startsWith(github.head_ref, 'native-') ||
-        startsWith(github.head_ref, 'wasm-') ||
+        startsWith(github.head_ref, 'web-') ||
         startsWith(github.head_ref, 'wheels-'))
     runs-on: ${{ matrix.os }}
     strategy:
