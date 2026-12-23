@@ -107,8 +107,8 @@ namespace sqsgen::configuration {
                                             chunk_size, iterations.value())});
       return chunk_size;
     }
-    return iterations.has_value() ? std::min(iterations.value(), defaults::chunk_size_default)
-                                  : defaults::chunk_size_default;
+    if (!iterations.has_value()) return defaults::chunk_size_default;
+    return std::min(iterations.value(), defaults::chunk_size_default);
   }
 
   template <class T> result_t<atol_t<T>> validate_atol_input(const atol_input<T>& input) {

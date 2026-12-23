@@ -1,3 +1,11 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Dominik Gehringer
+//
+// This file is part of sqsgenerator, distributed under the MIT License.
+// See the LICENSE file in the project root for full license information.
+//
+
 #ifndef SQSGEN_IMPL_OPTIMIZATION_SCHEDULER_IMPL_HPP
 #define SQSGEN_IMPL_OPTIMIZATION_SCHEDULER_IMPL_HPP
 
@@ -44,8 +52,8 @@ namespace sqsgen::optimization {
 
     // 1. from the rate (no measurement yet: one block B)
     const double rate = r.rate.value_or(0.0);
-    std::uint64_t size
-        = rate > 0.0 ? detail::size_from_rate(rate, settings.target_seconds, remaining) : B;
+    std::uint64_t size = B;
+    if (rate > 0.0) size = detail::size_from_rate(rate, settings.target_seconds, remaining);
 
     // 2. ramp-up: at most double the previous package
     if (r.done > 0)

@@ -169,10 +169,11 @@ namespace sqsgen::optimization {
         = std::chrono::duration<double>(std::chrono::steady_clock::now() - start_time).count();
     t.stats.iterations += done;
     t.stats.seconds += seconds;
+    std::optional<double> rate;
+    if (seconds > 0.0) rate = static_cast<double>(done) / seconds;
     return report{
         .best = static_cast<double>(gate.load(std::memory_order_relaxed)),
-        .rate
-        = seconds > 0.0 ? std::optional<double>{static_cast<double>(done) / seconds} : std::nullopt,
+        .rate = rate,
         .done = done,
         .stop = stop.stop_requested(),
     };

@@ -56,8 +56,10 @@ namespace sqsgen::configuration {
         const std::array<std::size_t, sizeof...(Args)> sizes{std::ranges::size(args)...};
         if (!std::ranges::all_of(sizes, [&](std::size_t s) { return s == sizes[0]; })) {
           std::string listed;
-          for (const std::size_t s : sizes)
-            listed += std::format("{}{}", listed.empty() ? "" : ", ", s);
+          for (const std::size_t s : sizes) {
+            if (!listed.empty()) listed += ", ";
+            listed += std::to_string(s);
+          }
           return std::unexpected(configuration_error{
               std::string(key), error_code::invalid_size,
               std::format("inputs differ in the number of sublattices ({})", listed)});

@@ -126,10 +126,11 @@ namespace sqsgen::configuration {
                 output_t out;
                 out.reserve(structure.size());
                 for (const auto& sublattice : structure) {
-                  auto radii
-                      = mode == shell_radii_detection::naive
-                            ? core::distances_naive(sublattice, atol, rtol)
-                            : core::distances_histogram(sublattice, bin_width, peak_isolation);
+                  const auto radii = [&] {
+                    if (mode == shell_radii_detection::naive)
+                      return core::distances_naive(sublattice, atol, rtol);
+                    return core::distances_histogram(sublattice, bin_width, peak_isolation);
+                  }();
                   auto validated = validate_radii<T>(radii, atol);
                   if (!validated) return std::unexpected(std::move(validated).error());
                   out.push_back(std::move(validated).value());

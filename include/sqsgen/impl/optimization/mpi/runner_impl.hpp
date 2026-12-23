@@ -46,17 +46,26 @@ namespace sqsgen::optimization::mpi {
     unsigned long long total = 0;
     MPI_Reduce(&local, &total, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, /*root=*/0, comm);
 
-    const mpi_role role = size == 1   ? mpi_role::single
-                          : rank == 0 ? mpi_role::head
-                                      : mpi_role::worker;
+    mpi_role role = mpi_role::worker;
+    if (size == 1)
+      role = mpi_role::single;
+    else if (rank == 0)
+      role = mpi_role::head;
+
+    std::size_t num_remote_consumers = 0;
+    if (role == mpi_role::head) num_remote_consumers = static_cast<std::size_t>(total) - own;
+
+    progress_callback progress;
+    if (role != mpi_role::worker) progress = std::move(on_progress);
+
     return run_context{
         .role = role,
         .num_threads = own,
-        .num_remote_consumers = role == mpi_role::head ? static_cast<std::size_t>(total) - own : 0,
+        .num_remote_consumers = num_remote_consumers,
         .stop = std::move(stop),
         // only the head (and the single-process case) publishes progress; workers report through
         // the scheduler
-        .on_progress = role == mpi_role::worker ? progress_callback{} : std::move(on_progress),
+        .on_progress = std::move(progress),
     };
   }
 

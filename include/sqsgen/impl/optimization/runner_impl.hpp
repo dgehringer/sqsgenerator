@@ -83,11 +83,12 @@ namespace sqsgen::optimization {
       for (const thread_progress& t : rp.threads) done += t.done;
     }
 
-    const std::uint64_t remaining = p.total > done ? p.total - done : 0;
+    std::uint64_t remaining = 0;
+    if (p.total > done) remaining = p.total - done;
     p.done = done;
     p.rate = rate;
-    p.remaining_seconds
-        = rate > 0.0 ? std::optional<double>{static_cast<double>(remaining) / rate} : std::nullopt;
+    p.remaining_seconds = std::nullopt;
+    if (rate > 0.0) p.remaining_seconds = static_cast<double>(remaining) / rate;
     p.ranks = tracker.ranks;
     p.best = tracker.best;
     p.since_best = done - tracker.done_at_best;

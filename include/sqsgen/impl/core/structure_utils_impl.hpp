@@ -174,8 +174,10 @@ namespace sqsgen::core {
                    | std::ranges::views::transform([&](auto v) { return v.size(); }),
                std::size_t{0}, std::plus{})
            == distances.size());
-    const auto get_freq
-        = [&](auto i) { return freqs.contains(i) ? freqs.at(i) : std::vector<T>{}; };
+    const auto get_freq = [&](auto i) -> std::vector<T> {
+      if (freqs.contains(i)) return freqs.at(i);
+      return {};
+    };
     assert(freqs.size() == num_edges - 1);
     std::vector<T> shells;
     for (auto i = 0; std::cmp_less_equal(i, num_edges); i++) {

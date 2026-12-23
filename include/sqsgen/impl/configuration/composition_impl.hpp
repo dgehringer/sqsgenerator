@@ -34,11 +34,15 @@ namespace sqsgen::configuration {
   namespace core = sqsgen::core;
   namespace helpers = sqsgen::core::helpers;
 
+  inline std::string composition_key(std::optional<int> index, std::string_view suffix = "") {
+    if (index.has_value()) return std::format("composition.{}{}", index.value(), suffix);
+    return std::format("composition{}", suffix);
+  }
+
   inline result_t<indices_t> validate_indices(std::vector<int> const& indices,
                                               configuration_t const& conf,
                                               std::optional<int> index = std::nullopt) {
-    std::string key = index.has_value() ? std::format("composition.{}.sites", index.value())
-                                        : "composition.sites";
+    const std::string key = composition_key(index, ".sites");
     indices_t parsed;
     for (auto index : indices)
       if (0 <= index && std::cmp_less(index, conf.size()))
@@ -58,8 +62,7 @@ namespace sqsgen::configuration {
   inline result_t<indices_t> validate_species_strings(std::vector<std::string> const& species,
                                                       configuration_t const& conf,
                                                       std::optional<int> index = std::nullopt) {
-    std::string key = index.has_value() ? std::format("composition.{}.sites", index.value())
-                                        : "composition.sites";
+    const std::string key = composition_key(index, ".sites");
     auto distinct_species = helpers::count(conf);
     core::sorted_vector<specie_t> unique_species;
     for (auto s : species) {
@@ -88,8 +91,7 @@ namespace sqsgen::configuration {
 
   inline result_t<indices_t> validate_sites(const site_spec& spec, const configuration_t& conf,
                                             std::optional<int> index = std::nullopt) {
-    std::string key = index.has_value() ? std::format("composition.{}.sites", index.value())
-                                        : "composition.sites";
+    const std::string key = composition_key(index, ".sites");
     return std::visit(
         helpers::overloaded{[&](const std::vector<int>& indices) -> result_t<indices_t> {
                               return validate_indices(indices, conf, index);
@@ -111,8 +113,7 @@ namespace sqsgen::configuration {
   inline result_t<sublattice_helper> validate_sublattice(const composition_spec& composition_spec,
                                                          const configuration_t& conf,
                                                          std::optional<int> index = std::nullopt) {
-    std::string key
-        = index.has_value() ? std::format("composition.{}", index.value()) : "composition";
+    const std::string key = composition_key(index);
     std::optional<indices_t> sites = std::nullopt;
     composition_t composition;
     for (const auto& [symbol, spec] : composition_spec) {
@@ -270,10 +271,8 @@ namespace sqsgen::configuration {
       composition_spec spec;
       std::vector<int> sites(sl.sites.begin(), sl.sites.end());
       spec.emplace("sites", site_spec{std::move(sites)});
-      for (const auto& [z, count] : sl.composition) {
-        const auto atom = core::atom::from_z(z);
-        spec.emplace(atom ? atom->symbol : std::to_string(z), site_spec{static_cast<int>(count)});
-      }
+      for (const auto& [z, count] : sl.composition)
+        spec.emplace(core::atom::from_z(z).value().symbol, site_spec{static_cast<int>(count)});
       out.push_back(std::move(spec));
     }
     return out;

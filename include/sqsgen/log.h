@@ -1,5 +1,9 @@
 //
-// Created by Dominik Gehringer on 05.07.25.
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Dominik Gehringer
+//
+// This file is part of sqsgenerator, distributed under the MIT License.
+// See the LICENSE file in the project root for full license information.
 //
 
 #ifndef SQSGEN_LOG_H
@@ -62,7 +66,8 @@ namespace sqsgen::log {
   inline level get_level() { return detail::global().min_level.load(std::memory_order_relaxed); }
 
   inline void set_sink(sink_fn sink) {
-    detail::global().sink.store(sink != nullptr ? sink : &stderr_sink, std::memory_order_relaxed);
+    if (sink == nullptr) sink = &stderr_sink;
+    detail::global().sink.store(sink, std::memory_order_relaxed);
   }
 
   inline bool enabled(level l) { return l != level::off && l >= get_level(); }

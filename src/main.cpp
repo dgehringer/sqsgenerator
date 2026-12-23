@@ -179,7 +179,8 @@ namespace {
 
   void render_progress(const optimization::progress& p) {
     constexpr int width = 30;
-    double frac = p.total ? static_cast<double>(p.done) / static_cast<double>(p.total) : 0.0;
+    double frac = 0.0;
+    if (p.total) frac = static_cast<double>(p.done) / static_cast<double>(p.total);
     if (frac > 1.0) frac = 1.0;
     const int filled = static_cast<int>(frac * width);
     std::string bar(static_cast<std::size_t>(filled), '#');

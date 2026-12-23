@@ -42,8 +42,8 @@ namespace sqsgen::optimization {
       std::map<shell_t, T> coordination;
       for (const shell_t shell : weights | std::views::keys) {
         const auto it = entries.find(shell);
-        const T M_i
-            = it == entries.end() ? T{0} : static_cast<T>(it->second) / static_cast<T>(num_sites);
+        T M_i = T{0};
+        if (it != entries.end()) M_i = static_cast<T>(it->second) / static_cast<T>(num_sites);
         if (M_i == T{0})
           log::warn(std::format(
               "The coordination shell {} contains no sites. This shell will not contribute to "

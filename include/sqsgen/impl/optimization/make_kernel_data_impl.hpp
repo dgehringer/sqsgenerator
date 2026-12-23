@@ -111,7 +111,8 @@ namespace sqsgen::optimization {
       triplet_tensor_t<T> weight_tensor(num_classes, num_species, num_species, num_species);
       for (Eigen::Index c = 0; c < num_classes; ++c) {
         const auto it = weights.find(data.classes[c]);
-        const T weight = it == weights.end() ? T{0} : it->second;  // unweighted class -> 0
+        T weight = T{0};  // unweighted class -> 0
+        if (it != weights.end()) weight = it->second;
         for (Eigen::Index xi = 0; xi < num_species; ++xi)
           for (Eigen::Index eta = 0; eta < num_species; ++eta)
             for (Eigen::Index zeta = 0; zeta < num_species; ++zeta)
@@ -178,18 +179,23 @@ namespace sqsgen::optimization {
                 // case (tie-breaker, single term, energy) normalizes each term on its own (1 / W)
                 const bool linear = sro.mixing.has_value()
                                     && sro.mixing->mode == configuration::sro_mixing_mode::linear;
-                const T lambda = linear ? sro.mixing->lambda.value_or(T{0}) : T{0};
+                T lambda = T{0};
+                if (linear) lambda = sro.mixing->lambda.value_or(T{0});
                 if (pairs && sro.pairs.has_value()) {
                   const auto& weights = select<Mode>(sro.pairs->weights, index);
                   const auto& targets = select<Mode>(sro.pairs->targets, index);
-                  const T scale = (linear ? T{1} - lambda : T{1}) / sum_values(weights);
+                  T pair_factor = T{1};
+                  if (linear) pair_factor = T{1} - lambda;
+                  const T scale = pair_factor / sum_values(weights);
                   lattice.pairs = make_sro_pair_data<T>(structure, radii, weights, targets,
                                                         lattice.species, atol, rtol, scale);
                 }
                 if (triplets && sro.triplets.has_value()) {
                   const auto& weights = select<Mode>(sro.triplets->weights, index);
                   const auto& targets = select<Mode>(sro.triplets->targets, index);
-                  const T scale = (linear ? lambda : T{1}) / sum_values(weights);
+                  T triplet_factor = T{1};
+                  if (linear) triplet_factor = lambda;
+                  const T scale = triplet_factor / sum_values(weights);
                   lattice.triplets = make_sro_triplet_data<T>(structure, radii, weights, targets,
                                                               lattice.species, atol, rtol, scale);
                 }
@@ -217,9 +223,11 @@ namespace sqsgen::optimization {
 
     kernel_data<T, Mode> data;
     data.block_size = config.chunk_size;
-    data.objective = std::holds_alternative<configuration::sro_objective<T, Mode>>(config.objective)
-                         ? objective_kind::sro
-                         : objective_kind::energy;
+    data.objective = std::visit(
+        helpers::overloaded{
+            [](const configuration::sro_objective<T, Mode>&) { return objective_kind::sro; },
+            [](const configuration::energy_objective<T, Mode>&) { return objective_kind::energy; }},
+        config.objective);
     if (const auto* sro = std::get_if<configuration::sro_objective<T, Mode>>(&config.objective);
         sro && sro->mixing.has_value()
         && sro->mixing->mode == configuration::sro_mixing_mode::tie_breaker)
