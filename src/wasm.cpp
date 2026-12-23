@@ -240,6 +240,15 @@ namespace {
 
     template <class Fn> auto visit(Fn&& fn) const { return std::visit(std::forward<Fn>(fn), set_); }
 
+    template <class Set> static const auto& solution(const Set& s, int o, int i) {
+      const auto& groups = s.results();
+      if (o < 0 || static_cast<std::size_t>(o) >= groups.size())
+        throw std::out_of_range("objective");
+      const auto& sols = groups[static_cast<std::size_t>(o)].second;
+      if (i < 0 || static_cast<std::size_t>(i) >= sols.size()) throw std::out_of_range("solution");
+      return sols[static_cast<std::size_t>(i)];
+    }
+
   public:
     explicit sqs_result_set_handle(set_variant set) : set_(std::move(set)) {
       msgpack_ = visit([](const auto& s) {
@@ -353,16 +362,6 @@ namespace {
     val msgpack() const { return val(typed_memory_view(msgpack_.size(), msgpack_.data())); }
 
     static sqs_result_set_handle from_string(const std::string& data, wire_format fmt);
-
-  private:
-    template <class Set> static const auto& solution(const Set& s, int o, int i) {
-      const auto& groups = s.results();
-      if (o < 0 || static_cast<std::size_t>(o) >= groups.size())
-        throw std::out_of_range("objective");
-      const auto& sols = groups[static_cast<std::size_t>(o)].second;
-      if (i < 0 || static_cast<std::size_t>(i) >= sols.size()) throw std::out_of_range("solution");
-      return sols[static_cast<std::size_t>(i)];
-    }
   };
 
   struct set_meta_inner {
@@ -436,12 +435,12 @@ namespace {
     auto cb = std::make_shared<val>(callback);
 
     std::thread([promise, main_tid, cb, json, level]() mutable {
-      thread_local ProxyingQueue queue;
+      auto queue = std::make_shared<ProxyingQueue>();
       log::set_level(level);
 
       const auto reject = [&](const std::string& message) {
-        queue.proxyAsync(main_tid,
-                         [promise, message]() mutable { promise.reject_with(val(message)); });
+        queue->proxyAsync(main_tid,
+                          [promise, message]() mutable { promise.reject_with(val(message)); });
       };
 
       auto input = configuration::read_input(json, wire_format::json);
@@ -452,8 +451,8 @@ namespace {
       std::stop_source stop;
       optimization::progress_callback on_progress;
       if (!cb->isUndefined() && !cb->isNull())
-        on_progress = [cb, stop, main_tid, &queue](const optimization::progress& p) {
-          queue.proxyAsync(main_tid, [cb, snapshot = p, stop]() mutable {
+        on_progress = [cb, stop, main_tid, queue](const optimization::progress& p) {
+          queue->proxyAsync(main_tid, [cb, snapshot = p, stop]() mutable {
             val ret = (*cb)(progress_object(snapshot));
             if (!ret.isUndefined() && !ret.isNull() && ret.as<bool>()) stop.request_stop();
           });
@@ -465,7 +464,7 @@ namespace {
               const auto context = optimization::make_local_run_context(
                   c.thread_config, stop.get_token(), on_progress);
               auto set = optimization::run(c, context);
-              queue.proxyAsync(main_tid, [promise, sv = set_variant{std::move(set)}]() mutable {
+              queue->proxyAsync(main_tid, [promise, sv = set_variant{std::move(set)}]() mutable {
                 promise.return_value(sqs_result_set_handle{std::move(sv)});
               });
             },
