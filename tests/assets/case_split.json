@@ -1,0 +1,78 @@
+{
+  "prec": "double",
+  "sublattice_mode": "split",
+  "structure": {
+    "species": [
+      "Fe",
+      "Fe"
+    ],
+    "supercell": [
+      2,
+      2,
+      2
+    ],
+    "lattice": [
+      [
+        2.86,
+        0,
+        0
+      ],
+      [
+        0,
+        2.86,
+        0
+      ],
+      [
+        0,
+        0,
+        2.86
+      ]
+    ],
+    "coords": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.5,
+        0.5,
+        0.5
+      ]
+    ]
+  },
+  "composition": [
+    {
+      "sites": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "Ti": 4,
+      "Nb": 4
+    },
+    {
+      "sites": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "Al": 4,
+      "V": 4
+    }
+  ],
+  "iteration": {
+    "mode": "random",
+    "iterations": 100
+  }
+}
