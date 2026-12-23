@@ -17,8 +17,6 @@ namespace sqsgen::optimization {
 
   namespace configuration = sqsgen::configuration;
 
-  // configuration -> kernel data; the only place that knows the sublattice mode and the objective
-  // type. Defined in its own file, since it needs the structure and shell code.
   template <class T, sublattice_mode Mode>
   kernel_data<T> make_kernel_data(const configuration::configuration<T, Mode>& config);
 

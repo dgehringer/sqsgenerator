@@ -164,7 +164,6 @@ namespace {
     throw std::invalid_argument("unknown structure format");
   }
 
-  // Leaf value objects handed to JS by value (registered below as embind value_object).
   struct pair_sro_parameter {
     std::size_t shell;
     std::string i;
