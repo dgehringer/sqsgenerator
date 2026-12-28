@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: mkdir -p "${{ env.VCPKG_DEFAULT_BINARY_CACHE }}"
 
-      - uses: pypa/cibuildwheel@v4.3
+      - uses: pypa/cibuildwheel@v4.4
         with:
           package-dir: ./py
           output-dir: wheelhouse
